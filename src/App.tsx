@@ -1,0 +1,52 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect } from 'react'
+import { Celebration } from './components/Moments'
+import { BookDialog, CommandPalette, NewPatientDialog } from './components/Dialogs'
+import { Shell } from './components/Shell'
+import { useApp, VIEWS, type View } from './lib/store'
+import { Billing } from './pages/Billing'
+import { Calendar } from './pages/Calendar'
+import { Onboarding } from './pages/Onboarding'
+import { PatientProfile, Patients } from './pages/Patients'
+import { Session } from './pages/Session'
+import { Settings } from './pages/Settings'
+import { Today } from './pages/Today'
+
+export default function App() {
+  const view = useApp((s) => s.view)
+  const go = useApp((s) => s.go)
+  const onboarded = useApp((s) => s.clinic.onboarded)
+
+  useEffect(() => {
+    const onHash = () => {
+      const h = location.hash.replace('#', '') as View
+      if ((VIEWS as string[]).includes(h) && h !== useApp.getState().view && (onboarded || h === 'onboarding')) go(h)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [go, onboarded])
+
+  if (view === 'onboarding') return <Onboarding />
+
+  return (
+    <>
+      <Shell>
+        <AnimatePresence mode="wait">
+        <motion.div key={view} initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
+          {view === 'today' && <Today />}
+          {view === 'session' && <Session />}
+          {view === 'patients' && <Patients />}
+          {view === 'patient' && <PatientProfile />}
+          {view === 'calendar' && <Calendar />}
+          {view === 'billing' && <Billing />}
+          {view === 'settings' && <Settings />}
+        </motion.div>
+        </AnimatePresence>
+      </Shell>
+      <CommandPalette />
+      <BookDialog />
+      <NewPatientDialog />
+      <Celebration />
+    </>
+  )
+}

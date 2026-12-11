@@ -1,0 +1,292 @@
+import { create } from 'zustand'
+import {
+  APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
+  type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region,
+} from './data'
+
+export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'settings'
+export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'settings']
+
+export interface Draft {
+  apptId: string
+  patientId: string
+  region: Region
+  pain: number | null
+  rom: number
+  modalities: string[]
+  exercises: PrescribedExercise[]
+  note: string
+  next: string // label
+  dictated: boolean
+  // consult (non-physio)
+  complaints: string[]
+  dx: string
+  meds: { name: string; pattern: string; days: number }[]
+  advice: string[]
+}
+
+export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean }
+
+export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
+
+interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string }
+
+interface State {
+  clinic: Clinic
+  ai: boolean
+  offline: boolean
+  pendingSync: number
+  lang: 'en' | 'hi'
+  view: View
+  patientId: string | null
+  patients: Patient[]
+  appointments: Appointment[]
+  invoices: Invoice[]
+  draft: Draft | null
+  checkoutOpen: boolean
+  paletteOpen: boolean
+  bookOpen: { date?: string; time?: string; patientId?: string } | null
+  newPatientOpen: boolean
+  toasts: Toast[]
+  theme: Theme
+  celebration: Celebration | null
+  setTheme: (t: Theme) => void
+  closeCelebration: (then?: 'today' | 'next') => void
+  aiPlugins: { dictation: boolean; progression: boolean; summary: boolean; translate: boolean }
+
+  go: (v: View, patientId?: string) => void
+  setClinic: (c: Partial<Clinic>) => void
+  setType: (t: ClinicTypeKey) => void
+  toggleAi: () => void
+  toggleOffline: () => void
+  setLang: (l: 'en' | 'hi') => void
+  toast: (text: string, tone?: Toast['tone']) => void
+  dismissToast: (id: number) => void
+  setPalette: (o: boolean) => void
+  setBook: (o: State['bookOpen']) => void
+  setNewPatient: (o: boolean) => void
+  setPlugin: (k: keyof State['aiPlugins'], v: boolean) => void
+
+  markArrived: (apptId: string) => void
+  startSession: (apptId: string) => void
+  updateDraft: (p: Partial<Draft>) => void
+  addExercise: (id: string) => void
+  updateExercise: (id: string, p: Partial<PrescribedExercise>) => void
+  removeExercise: (id: string) => void
+  cycleFreq: (id: string) => void
+  openCheckout: (o: boolean) => void
+  completeSession: (mode: Invoice['mode'], sellPkgId?: string) => void
+  book: (a: Omit<Appointment, 'id' | 'status'>) => void
+  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'>) => string
+  collectDue: (invId: string, mode: Invoice['mode']) => void
+}
+
+function readStored(): Partial<Clinic> | null {
+  try { const s = localStorage.getItem('sahaj.clinic'); return s ? JSON.parse(s) : null } catch { return null }
+}
+function writeStored(c: Clinic) {
+  try { localStorage.setItem('sahaj.clinic', JSON.stringify(c)) } catch { /* storage may be blocked */ }
+}
+
+export function applyTheme(t: ClinicTypeKey) {
+  const ct = CLINIC_TYPES[t]
+  document.documentElement.style.setProperty('--accent', ct.accent)
+  const r = document.documentElement.style
+  r.setProperty('--accent-ink-light', ct.accentInk)
+  r.setProperty('--accent-2', ct.accent2)
+  r.setProperty('--accent-ink-dark', ct.inkDark)
+}
+
+export type Theme = 'light' | 'dark'
+function readTheme(): Theme {
+  try { const t = localStorage.getItem('sahaj.theme'); if (t === 'dark' || t === 'light') return t } catch { /* blocked */ }
+  return 'light'
+}
+export function applyMode(t: Theme) {
+  document.documentElement.dataset.theme = t
+  try { localStorage.setItem('sahaj.theme', t) } catch { /* blocked */ }
+}
+
+const stored = readStored()
+const startClinic: Clinic = {
+  type: 'physio', name: CLINIC_TYPES.physio.clinicName, doctor: CLINIC_TYPES.physio.doctor, city: 'Bengaluru', phone: '+91 80 4123 7788', reg: 'KAR/PT/2016/0412', onboarded: false,
+  ...(stored ?? {}),
+}
+
+function viewFromHash(): View | null {
+  const h = location.hash.replace('#', '')
+  return (VIEWS as string[]).includes(h) ? (h as View) : null
+}
+
+let toastId = 1
+
+export const useApp = create<State>((set, get) => ({
+  clinic: startClinic,
+  ai: true,
+  offline: false,
+  pendingSync: 0,
+  lang: 'en',
+  view: startClinic.onboarded ? (viewFromHash() ?? 'today') : 'onboarding',
+  patientId: 'meena',
+  patients: PATIENTS,
+  appointments: APPOINTMENTS,
+  invoices: INVOICES,
+  draft: null,
+  checkoutOpen: false,
+  paletteOpen: false,
+  bookOpen: null,
+  newPatientOpen: false,
+  toasts: [],
+  theme: readTheme(),
+  celebration: null,
+  setTheme: (t) => { applyMode(t); set({ theme: t }) },
+  closeCelebration: (then = 'today') => {
+    set({ celebration: null })
+    if (then === 'next') {
+      const n = get().appointments.filter((a) => a.date === TODAY && a.status === 'arrived').sort((a, b) => a.time.localeCompare(b.time))[0]
+      if (n) { get().startSession(n.id); return }
+    }
+    get().go('today')
+  },
+  aiPlugins: { dictation: true, progression: true, summary: true, translate: true },
+
+  go: (v, patientId) => {
+    const s = get()
+    if (v === 'session' && !s.draft) v = 'today'
+    set({ view: v, patientId: patientId ?? s.patientId, paletteOpen: false })
+    if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v)
+    window.scrollTo({ top: 0 })
+  },
+  setClinic: (c) => { const clinic = { ...get().clinic, ...c }; set({ clinic }); writeStored(clinic) },
+  setType: (t) => {
+    const ct = CLINIC_TYPES[t]
+    const clinic = { ...get().clinic, type: t, name: ct.clinicName, doctor: ct.doctor }
+    applyTheme(t)
+    set({ clinic, draft: null })
+    writeStored(clinic)
+  },
+  toggleAi: () => set({ ai: !get().ai }),
+  toggleOffline: () => {
+    const s = get()
+    if (s.offline && s.pendingSync > 0) { get().toast(`Back online · ${s.pendingSync} change${s.pendingSync > 1 ? 's' : ''} synced`, 'good'); set({ offline: false, pendingSync: 0 }) }
+    else set({ offline: !s.offline })
+  },
+  setLang: (l) => set({ lang: l }),
+  toast: (text, tone = 'good') => {
+    const id = toastId++
+    set({ toasts: [...get().toasts, { id, text, tone }] })
+    setTimeout(() => get().dismissToast(id), 3600)
+  },
+  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  setPalette: (o) => set({ paletteOpen: o }),
+  setBook: (o) => set({ bookOpen: o }),
+  setNewPatient: (o) => set({ newPatientOpen: o }),
+  setPlugin: (k, v) => set({ aiPlugins: { ...get().aiPlugins, [k]: v } }),
+
+  markArrived: (apptId) => {
+    set({ appointments: get().appointments.map((a) => (a.id === apptId ? { ...a, status: 'arrived' } : a)) })
+    bump(get, set)
+    get().toast('Marked as arrived')
+  },
+  startSession: (apptId) => {
+    const s = get()
+    const a = s.appointments.find((x) => x.id === apptId)
+    if (!a) return
+    const p = s.patients.find((x) => x.id === a.patientId)!
+    const last = p.sessions[p.sessions.length - 1]
+    const draft: Draft = {
+      apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
+      modalities: last?.modalities ?? [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false,
+      complaints: [], dx: '', meds: [], advice: [],
+    }
+    set({
+      draft, patientId: p.id, checkoutOpen: false,
+      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session' } : x.status === 'in-session' ? { ...x, status: 'arrived' } : x)),
+    })
+    get().go('session')
+  },
+  updateDraft: (p) => { const d = get().draft; if (d) set({ draft: { ...d, ...p } }) },
+  addExercise: (id) => {
+    const d = get().draft
+    if (!d || d.exercises.some((e) => e.id === id)) return
+    const ex = EXERCISES.find((e) => e.id === id)!
+    set({ draft: { ...d, exercises: [...d.exercises, { id, sets: ex.sets, reps: ex.reps, hold: ex.hold, freq: 'Once daily' }] } })
+  },
+  updateExercise: (id, p) => { const d = get().draft; if (d) set({ draft: { ...d, exercises: d.exercises.map((e) => (e.id === id ? { ...e, ...p } : e)) } }) },
+  removeExercise: (id) => { const d = get().draft; if (d) set({ draft: { ...d, exercises: d.exercises.filter((e) => e.id !== id) } }) },
+  cycleFreq: (id) => {
+    const order: Freq[] = ['Twice daily', 'Once daily', 'Alternate days']
+    const d = get().draft
+    if (d) set({ draft: { ...d, exercises: d.exercises.map((e) => (e.id === id ? { ...e, freq: order[(order.indexOf(e.freq) + 1) % 3] } : e)) } })
+  },
+  openCheckout: (o) => set({ checkoutOpen: o }),
+  completeSession: (mode, sellPkgId) => {
+    const s = get()
+    const d = s.draft
+    if (!d) return
+    const ct = CLINIC_TYPES[s.clinic.type]
+    const p = s.patients.find((x) => x.id === d.patientId)!
+    const physio = s.clinic.type === 'physio'
+    let pkg = p.pkg
+    const items: { label: string; amount: number }[] = []
+    if (physio) {
+      if (sellPkgId) {
+        const k = PACKAGES.find((x) => x.id === sellPkgId)!
+        pkg = { pkgId: k.id, used: 0, total: k.sessions, boughtOn: TODAY, paid: k.price }
+        items.push({ label: k.name + ' package', amount: k.price })
+      }
+      if (pkg && pkg.used < pkg.total) {
+        pkg = { ...pkg, used: pkg.used + 1 }
+        items.push({ label: `Session ${pkg.used} of ${pkg.total} (package)`, amount: 0 })
+      } else items.push({ label: 'Physiotherapy session', amount: ct.fee })
+      d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => items.push({ label: m, amount: EXTRA_CHARGES[m] }))
+    } else items.push({ label: 'Consultation', amount: ct.fee })
+    const total = items.reduce((a, b) => a + b.amount, 0)
+    const inv: Invoice = { id: 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
+    const rec = {
+      id: 'new-' + Date.now(), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
+      modalities: d.modalities, exercises: d.exercises, note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.clinic.doctor,
+    }
+    set({
+      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: physio ? [...x.sessions, rec] : x.sessions, current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
+      appointments: s.appointments.map((a) => (a.id === d.apptId ? { ...a, status: 'done' } : a)),
+      invoices: [inv, ...s.invoices],
+      draft: null, checkoutOpen: false,
+    })
+    bump(get, set)
+    const prev = p.sessions[p.sessions.length - 1]
+    set({ celebration: { patientId: p.id, name: p.name, used: pkg?.used, total: pkg?.total, painFrom: prev?.pain, painTo: rec.pain, romFrom: p.region === d.region ? prev?.rom : undefined, romTo: d.rom, romLabel: REGIONS[d.region].rom, paid: total, next: d.next, physio } })
+  },
+  book: (a) => {
+    const s = get()
+    const id = 'a' + Date.now()
+    set({ appointments: [...s.appointments, { ...a, id, status: 'booked', token: a.date === TODAY ? 'A-' + String(s.appointments.filter((x) => x.date === TODAY).length + 1).padStart(2, '0') : undefined }], bookOpen: null })
+    bump(get, set)
+    const p = s.patients.find((x) => x.id === a.patientId)
+    get().toast(`Booked ${p?.name ?? ''} · confirmation sent on WhatsApp`)
+  },
+  addPatient: (np) => {
+    const id = 'p' + Date.now()
+    const p: Patient = { ...np, id, goal: '', sessions: [], current: [], tags: ['New'], balance: 0 }
+    set({ patients: [p, ...get().patients], newPatientOpen: false })
+    bump(get, set)
+    get().toast(`${np.name} added`)
+    return id
+  },
+  collectDue: (invId, mode) => {
+    set({ invoices: get().invoices.map((i) => (i.id === invId ? { ...i, status: 'paid', mode } : i)) })
+    const inv = get().invoices.find((i) => i.id === invId)
+    if (inv) set({ patients: get().patients.map((p) => (p.id === inv.patientId ? { ...p, balance: 0 } : p)) })
+    bump(get, set)
+    get().toast('Payment recorded · receipt sent')
+  },
+}))
+
+function bump(get: () => State, set: (p: Partial<State>) => void) {
+  if (get().offline) set({ pendingSync: get().pendingSync + 1 })
+}
+
+applyTheme(startClinic.type)
+applyMode(readTheme())
+
+export const exById = (id: string) => EXERCISES.find((e) => e.id === id)!

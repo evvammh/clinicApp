@@ -1,0 +1,132 @@
+import clsx from 'clsx'
+import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { TypeIcon } from '../components/Art'
+import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Switch } from '../components/ui'
+import { CLINIC_TYPES, PACKAGES, STAFF, TYPE_ORDER, rupees, type Pkg } from '../lib/data'
+import { useApp } from '../lib/store'
+
+const SECTIONS = [['clinic', 'Clinic'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['ai', 'AI plugins'], ['privacy', 'Privacy and data']] as const
+
+export function Settings() {
+  const { clinic, setClinic, setType, aiPlugins, setPlugin, ai, toggleAi, toast } = useApp()
+  const [pkgs, setPkgs] = useState<Pkg[]>(PACKAGES)
+  const [hours, setHours] = useState(DAYS.map((d, i) => ({ d, on: i < 6, a: '09:00', b: '13:00', c: '16:00', e: '20:00' })))
+  const ct = CLINIC_TYPES[clinic.type]
+  const jump = (id: string) => document.getElementById('set-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Settings</h1><p className="text-[13.5px] text-ink-3">Changes save as you go</p></div>
+      <div className="grid lg:grid-cols-[200px_minmax(0,1fr)] gap-6 items-start">
+        <nav className="lg:sticky lg:top-24 flex lg:flex-col gap-1 overflow-x-auto scroll-thin -mx-1 px-1" aria-label="Settings sections">
+          {SECTIONS.map(([id, l]) => <button key={id} type="button" onClick={() => jump(id)} className="h-10 px-3 rounded-[10px] text-[14px] font-medium text-ink-2 hover:bg-ink/[.04] text-left whitespace-nowrap">{l}</button>)}
+        </nav>
+        <div className="flex flex-col gap-5 max-w-[860px]">
+          <Card><div id="set-clinic" className="scroll-mt-24" />
+            <CardTitle sub="Printed on sheets, bills and WhatsApp messages">Clinic</CardTitle>
+            <form className="grid sm:grid-cols-2 gap-4" onSubmit={(e) => e.preventDefault()}>
+              <Field label="Clinic name"><Input value={clinic.name} onChange={(e) => setClinic({ name: e.target.value })} /></Field>
+              <Field label="Owner"><Input value={clinic.doctor} onChange={(e) => setClinic({ doctor: e.target.value })} /></Field>
+              <Field label="City"><Input value={clinic.city} onChange={(e) => setClinic({ city: e.target.value })} /></Field>
+              <Field label="Phone"><Input value={clinic.phone} onChange={(e) => setClinic({ phone: e.target.value })} /></Field>
+              <Field label="Registration number"><Input value={clinic.reg} onChange={(e) => setClinic({ reg: e.target.value })} /></Field>
+              <Field label="ABDM facility ID (HFR)" hint="Needed to share records with ABHA. We'll help you get one."><Input placeholder="IN2910000123" /></Field>
+            </form>
+          </Card>
+
+          <Card><div id="set-type" className="scroll-mt-24" />
+            <CardTitle sub="Changes the screens, words, colours and suggestions">Clinic type</CardTitle>
+            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
+              {TYPE_ORDER.map((k) => {
+                const t = CLINIC_TYPES[k]; const on = clinic.type === k
+                return (
+                  <button key={k} type="button" aria-pressed={on} onClick={() => { setType(k); toast(`Switched to ${t.label}`) }}
+                    className={clsx('flex items-center gap-3 p-3 rounded-[16px] border-2 text-left', on ? '' : 'border-line hover:border-line-2')} style={on ? { borderColor: `rgb(${t.accent})` } : undefined}>
+                    <span className="w-10 h-10 rounded-[16px] flex items-center justify-center" style={{ background: `rgb(${t.accent} / .1)`, color: `rgb(${t.accent})` }}><TypeIcon type={k} size={20} /></span>
+                    <span className="flex-1"><span className="block text-[14px] font-semibold">{t.label}</span><span className="block text-[12px] text-ink-3">{t.ready ? 'Fully built' : 'Preview'}</span></span>
+                    {on && <Check size={18} style={{ color: `rgb(${t.accent})` }} />}
+                  </button>
+                )
+              })}
+            </div>
+          </Card>
+
+          <Card><div id="set-packages" className="scroll-mt-24" />
+            <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(ct.fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: 'n' + Date.now(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>
+            <div className="grid sm:grid-cols-2 gap-4 mb-4">
+              <Field label={clinic.type === 'physio' ? 'Single session fee' : 'Consultation fee'}><Input defaultValue={ct.fee} inputMode="numeric" /></Field>
+              <Field label="Follow-up within 7 days"><Input defaultValue={Math.round(ct.fee * 0.6)} inputMode="numeric" /></Field>
+            </div>
+            {clinic.type === 'physio' && (
+              <ul className="border border-line rounded-[16px] divide-y divide-line">
+                {pkgs.map((p, i) => (
+                  <li key={p.id} className="p-3 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_90px_110px_90px_40px] gap-2 items-end">
+                    <Field label="Name"><Input value={p.name} onChange={(e) => setPkgs(pkgs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></Field>
+                    <Field label="Sessions"><Input inputMode="numeric" value={p.sessions} onChange={(e) => setPkgs(pkgs.map((x, j) => (j === i ? { ...x, sessions: Number(e.target.value) || 0 } : x)))} /></Field>
+                    <Field label="Price (₹)"><Input inputMode="numeric" value={p.price} onChange={(e) => setPkgs(pkgs.map((x, j) => (j === i ? { ...x, price: Number(e.target.value) || 0 } : x)))} /></Field>
+                    <Field label="Valid days"><Input inputMode="numeric" value={p.validityDays} onChange={(e) => setPkgs(pkgs.map((x, j) => (j === i ? { ...x, validityDays: Number(e.target.value) || 0 } : x)))} /></Field>
+                    <button type="button" aria-label={`Remove ${p.name}`} onClick={() => setPkgs(pkgs.filter((_, j) => j !== i))} className="h-11 w-10 rounded-lg text-ink-3 hover:bg-bad-bg hover:text-bad-ink flex items-center justify-center"><Trash2 size={16} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card><div id="set-hours" className="scroll-mt-24" />
+            <CardTitle sub="Booking only offers these times">Working hours</CardTitle>
+            <ul className="flex flex-col divide-y divide-line">
+              {hours.map((h, i) => (
+                <li key={h.d} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <span className="w-12 text-[14px] font-medium">{h.d}</span>
+                  <Switch on={h.on} onChange={(v) => setHours(hours.map((x, j) => (j === i ? { ...x, on: v } : x)))} label={`Open on ${h.d}`} />
+                  {h.on ? <span className="text-[13.5px] text-ink-2 num">{h.a}–{h.b} · {h.c}–{h.e}</span> : <span className="text-[13.5px] text-ink-3">Closed</span>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card><div id="set-team" className="scroll-mt-24" />
+            <CardTitle sub="Each person sees only what their role needs" right={<Button size="sm" onClick={() => toast('Invite sent on WhatsApp')}><Plus size={15} />Invite</Button>}>Team</CardTitle>
+            <ul className="flex flex-col divide-y divide-line">
+              {STAFF.map((s, i) => (
+                <li key={s.name} className="flex items-center gap-3 py-3"><Avatar name={i === 0 ? clinic.doctor : s.name} size={38} />
+                  <div className="flex-1"><div className="text-[14px] font-semibold">{i === 0 ? clinic.doctor : s.name}</div><div className="text-[12.5px] text-ink-3">{s.role}</div></div>
+                  {i === 0 ? <Badge tone="accent">Owner</Badge> : <Badge>Active</Badge>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card><div id="set-ai" className="scroll-mt-24" />
+            <CardTitle sub="Off means off: no data goes to any AI service" right={<Switch on={ai} onChange={toggleAi} label="AI plugins" />}>AI plugins</CardTitle>
+            <ul className={clsx('flex flex-col divide-y divide-line', !ai && 'opacity-50 pointer-events-none')}>
+              {([
+                ['dictation', 'Dictation', 'Speak in Hindi, English or both; the form fills itself'],
+                ['progression', clinic.type === 'physio' ? 'Exercise progression' : 'Prescription suggestions', 'Suggests a next step; you accept or ignore it'],
+                ['summary', 'Progress summaries', 'Writes a short summary for referral letters'],
+                ['translate', 'Hindi handouts', 'Translates the patient sheet'],
+              ] as const).map(([k, t, s]) => (
+                <li key={k} className="flex items-center gap-3 py-3"><div className="flex-1"><div className="text-[14px] font-medium">{t}</div><div className="text-[12.5px] text-ink-3">{s}</div></div>
+                  <Switch on={aiPlugins[k]} onChange={(v) => setPlugin(k, v)} label={t} /></li>
+              ))}
+            </ul>
+            <p className="text-[12.5px] text-ink-3 mt-3">AI add-on: ₹499 per doctor a month. Billed separately; turn it off any time.</p>
+          </Card>
+
+          <Card><div id="set-privacy" className="scroll-mt-24" />
+            <CardTitle>Privacy and data</CardTitle>
+            <div className="flex gap-3 items-start text-[13.5px] text-ink-2"><ShieldCheck size={20} className="text-accent flex-none" />
+              <p>Patient consent is recorded at registration, as the DPDP Act requires. Data is stored in India. Every view and change is logged. You can export everything as a spreadsheet at any time.</p></div>
+            <div className="flex flex-wrap gap-2 mt-4">
+              <Button onClick={() => toast('Export started · we will WhatsApp you the link')}>Export all data</Button>
+              <Button variant="danger" onClick={() => { try { localStorage.removeItem('sahaj.clinic') } catch { /* blocked */ } location.hash = ''; location.reload() }}><RotateCcw size={15} />Restart setup (demo)</Button>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
