@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarDays, CheckCircle2, Cloud, CloudOff, IndianRupee, LayoutGrid, Moon, Search, Settings, Sparkles, Sun, Users } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CLINIC_TYPES } from '../lib/data'
 import { useApp, type View } from '../lib/store'
 import { Logo, TypeIcon } from './Art'
@@ -100,8 +100,15 @@ export function Shell({ children }: { children: ReactNode }) {
 function TopBar() {
   const { clinic, ai, toggleAi, offline, toggleOffline, pendingSync, setPalette, go, theme, setTheme } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8)
+    on(); window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
   return (
-    <header className="sticky top-0 z-20">
+    <header className={clsx('sticky top-0 z-30 transition-[background-color,box-shadow,border-color] duration-300 border-b',
+      scrolled ? 'bg-bg/90 backdrop-blur-xl backdrop-saturate-150 border-line shadow-[0_8px_24px_-16px_rgb(0_0_0/.25)]' : 'bg-transparent border-transparent')}>
       <div className="flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-8 h-[76px] max-w-[1440px] mx-auto">
         <div className="lg:hidden"><Logo size={34} /></div>
         <button type="button" onClick={() => setPalette(true)} className="glass flex-1 max-w-[540px] flex items-center gap-3 h-12 px-4 rounded-[16px] border border-line/80 text-ink-3 text-[14px] hover:border-ink-4 text-left shadow-card">
