@@ -83,7 +83,7 @@ export function startSync(userId: string) {
       if (clinicTimer) clearTimeout(clinicTimer)
       clinicTimer = setTimeout(() => {
         const c = useApp.getState()
-        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
       }, 700)
     }
     prev = s

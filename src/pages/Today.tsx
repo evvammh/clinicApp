@@ -73,7 +73,7 @@ export function Today() {
           </motion.div>
         ) : (
           <motion.div variants={item} className="col-span-2 row-span-2"><Card className="h-full flex items-center justify-center">{patients.length === 0
-            ? <Empty icon={<UserPlus size={24} />} title="Add your first patient" sub="Then start a session straight away, or book one for later." action={<Button variant="hero" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} />
+            ? (mode === 'app' ? <Welcome name={firstName} clinic={clinic.name} onAdd={() => setNewPatient(true)} /> : <Empty icon={<UserPlus size={24} />} title="Add your first patient" sub="Then start a session straight away, or book one for later." action={<Button variant="hero" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} />)
             : <Empty icon={<UserCheck size={24} />} title={todays.length ? 'Queue is clear' : 'Nothing booked today'} sub={todays.length ? 'Everyone booked for today has been seen.' : 'Walk-in? Open the patient and tap Start session now.'} action={<div className="flex gap-2 justify-center"><Button onClick={() => go('patients')}>Find patient</Button><Button variant="primary" onClick={() => setBook({})}>Book</Button></div>} />}</Card></motion.div>
         )}
         <Tile label={physio ? 'Sessions done' : 'Visits done'}>
@@ -147,6 +147,26 @@ function last7(invoices: { date: string; total: number; status: string }[]) {
     const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     return invoices.filter((x) => x.date === k && x.status === 'paid').reduce((a, b) => a + b.total, 0)
   })
+}
+
+function Welcome({ name, clinic, onAdd }: { name: string; clinic: string; onAdd: () => void }) {
+  const steps = [
+    ['Add a patient', 'Name, mobile and consent. Takes 20 seconds.'],
+    ['Start a session', 'Tap where it hurts, drag the pain dial and the goniometer.'],
+    ['Send the plan', 'Home exercises go to the patient on WhatsApp, in Hindi or English.'],
+  ]
+  return (
+    <div className="w-full p-6 sm:p-8">
+      <div className="text-[13px] font-semibold text-accent-ink uppercase tracking-[.08em]">Welcome to {clinic}</div>
+      <h2 className="text-[28px] font-bold tracking-[-0.03em] leading-tight mt-2">Dr. {name}, your clinic is ready.</h2>
+      <ol className="mt-5 flex flex-col gap-3">
+        {steps.map(([t, s], i) => (
+          <li key={t} className="flex gap-3"><span className="w-7 h-7 rounded-full grad text-white flex items-center justify-center text-[13px] font-bold flex-none">{i + 1}</span><span><span className="block text-[14.5px] font-semibold">{t}</span><span className="block text-[13px] text-ink-3">{s}</span></span></li>
+        ))}
+      </ol>
+      <Button variant="hero" className="mt-6" onClick={onAdd}><UserPlus size={16} />Add first patient</Button>
+    </div>
+  )
 }
 
 function Tile({ label, children }: { label: string; children: React.ReactNode }) {

@@ -3,7 +3,7 @@ import { CalendarPlus, CornerDownLeft, Dumbbell, LayoutGrid, Search, Settings, U
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EXERCISES, REGIONS, TODAY, addDays, iso, today, type Region } from '../lib/data'
 import { useApp } from '../lib/store'
-import { Avatar, Button, Field, Input, Modal, Segmented, Select } from './ui'
+import { Avatar, Button, Chip, Field, Input, Modal, Segmented, Select } from './ui'
 
 interface Item { id: string; group: string; label: string; sub?: string; icon: React.ReactNode; run: () => void }
 
@@ -158,11 +158,13 @@ export function NewPatientDialog() {
   const [region, setRegion] = useState<Region>('Knee')
   const [condition, setCondition] = useState('')
   const [consent, setConsent] = useState(false)
-  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition(''); setConsent(false) } }, [newPatientOpen])
+  const [ref, setRef] = useState('')
+  const referrers = useApp((s) => s.clinic.referrers ?? [])
+  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition(''); setConsent(false); setRef('') } }, [newPatientOpen])
   const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10 && consent
   return (
     <Modal open={newPatientOpen} onClose={() => setNewPatient(false)} title="New patient"
-      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition || `${region} pain`, consentAt: new Date().toISOString() }); go('patient', id) }}>Add patient</Button></>}>
+      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition || `${region} pain`, consentAt: new Date().toISOString(), referredBy: ref.trim() || undefined }); go('patient', id) }}>Add patient</Button></>}>
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
         <Field label="Mobile number" hint="We'll look up their ABHA from this number when ABDM is connected.">
           <Input inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -177,6 +179,11 @@ export function NewPatientDialog() {
           <Select value={region} onChange={(e) => setRegion(e.target.value as Region)}>{Object.keys(REGIONS).map((r) => <option key={r}>{r}</option>)}</Select>
         </Field>
         <Field label="Condition (optional)"><Input value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="e.g. Knee pain after a fall" /></Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] font-semibold text-ink-2">Referred by (optional)</span>
+          {referrers.length > 0 && <div className="flex flex-wrap gap-1.5">{referrers.map((r) => <Chip key={r} on={ref === r} onClick={() => setRef(ref === r ? '' : r)}>{r}</Chip>)}</div>}
+          <Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Doctor or hospital" />
+        </div>
         <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-ink/[.04] cursor-pointer">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 accent-[rgb(var(--accent))] flex-none" />
           <span className="text-[13px] text-ink-2 leading-snug">The patient agrees that the clinic may keep their health records to treat them, and knows they can ask for a copy or for deletion.</span>

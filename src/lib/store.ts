@@ -34,7 +34,7 @@ export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
-interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string }
+interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi' }
 
 interface State {
   mode: Mode
@@ -95,7 +95,7 @@ interface State {
   openCheckout: (o: boolean) => void
   completeSession: (mode: Invoice['mode'], sellPkgId?: string) => void
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
-  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string }) => string
+  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string }) => string
   collectDue: (invId: string, mode: Invoice['mode']) => void
 }
 
@@ -365,13 +365,14 @@ async function enterApp(me: Me) {
   const set = useApp.setState
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number }>
   const data = await api<Parameters<typeof assemble>[0]>('data')
   const a = assemble(data)
   applyTheme('physio')
   set({
     user: me.user,
-    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '' },
+    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en' },
+    lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,
     packages: d.packages?.length ? d.packages : PACKAGES,

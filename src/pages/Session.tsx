@@ -234,7 +234,7 @@ function PhysioSession() {
               <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" aria-label="Preview of the printed sheet">
                 <div className="flex justify-between gap-3 pb-3 border-b-2 border-[rgb(var(--accent))]">
                   <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{CLINIC_TYPES.physio.quals} · Reg. {s.clinic.reg}</div></div>
-                  <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+                  <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}{s.clinic.phone ? <><br />{s.clinic.phone}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 </div>
                 <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex} · {hi ? reg.hi : d.region}</div>
                 <div className="text-[14px] font-bold" style={{ color: 'rgb(var(--accent-ink))' }}>{hi ? 'घर पर रोज़ ये व्यायाम करें' : 'Do these exercises at home'}</div>

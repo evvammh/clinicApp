@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { TypeIcon } from '../components/Art'
-import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Switch } from '../components/ui'
+import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Segmented, Switch } from '../components/ui'
 import { CLINIC_TYPES, STAFF, TYPE_ORDER, rupees, uidLite, type Pkg } from '../lib/data'
 import { useApp } from '../lib/store'
 
@@ -32,6 +32,10 @@ export function Settings() {
               <Field label="City"><Input value={clinic.city} onChange={(e) => setClinic({ city: e.target.value })} /></Field>
               <Field label="Phone"><Input value={clinic.phone} onChange={(e) => setClinic({ phone: e.target.value })} /></Field>
               <Field label="Registration number"><Input value={clinic.reg} onChange={(e) => setClinic({ reg: e.target.value })} /></Field>
+              <Field label="Address" hint="Printed on exercise sheets and bills."><Input value={clinic.address ?? ''} onChange={(e) => setClinic({ address: e.target.value })} /></Field>
+              <Field label="Doctors and hospitals that refer to you" hint="Separate with commas. Offered when adding a patient."><Input value={(clinic.referrers ?? []).join(', ')} onChange={(e) => setClinic({ referrers: e.target.value.split(',').map((x) => x.trimStart()).filter((x, i, arr) => x || i === arr.length - 1) })} /></Field>
+              <div className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-2">Exercise sheet language</span>
+                <Segmented size="md" value={clinic.sheetLang ?? 'en'} onChange={(v) => { setClinic({ sheetLang: v }); useApp.getState().setLang(v) }} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी' }]} /></div>
               <Field label="ABDM facility ID (HFR)" hint="Needed to share records with ABHA. We'll help you get one."><Input placeholder="IN2910000123" /></Field>
             </form>
           </Card>
