@@ -8,7 +8,7 @@ import type { Appointment, Invoice, Patient, SessionRecord } from './data'
 import { useApp } from './store'
 
 type Kind = 'patient' | 'session' | 'appointment' | 'invoice' | 'clinic'
-interface Job { key: string; kind: Kind; id: string; data: unknown }
+interface Job { key: string; kind: Kind; id: string; data: unknown; del?: boolean }
 
 let queue: Job[] = []
 let running = false
@@ -41,7 +41,8 @@ async function flush() {
   try {
     while (queue.length) {
       const j = queue[0]
-      if (j.kind === 'clinic') await api('clinic', { method: 'PUT', body: j.data })
+      if (j.del) await api(`records/${j.kind}/${encodeURIComponent(j.id)}`, { method: 'DELETE' })
+      else if (j.kind === 'clinic') await api('clinic', { method: 'PUT', body: j.data })
       else await api(`records/${j.kind}/${encodeURIComponent(j.id)}`, { method: 'PUT', body: { data: j.data } })
       queue.shift()
       persist()
@@ -83,7 +84,7 @@ export function startSync(userId: string) {
       if (clinicTimer) clearTimeout(clinicTimer)
       clinicTimer = setTimeout(() => {
         const c = useApp.getState()
-        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
       }, 700)
     }
     prev = s
@@ -99,6 +100,13 @@ export function stopSync(clear = false) {
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', report)
   if (clear && storeKey) { try { localStorage.removeItem(storeKey) } catch { /* ignore */ } queue = [] }
+}
+
+export function enqueueDelete(kind: Kind, id: string) {
+  const key = kind + ':' + id
+  queue = queue.filter((j) => j.key !== key)
+  queue.push({ key, kind, id, data: null, del: true })
+  persist(); report(); void flush()
 }
 
 export function pendingCount() { return queue.length }

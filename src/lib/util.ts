@@ -22,5 +22,7 @@ export function trend(a?: number, b?: number) {
 export function openWhatsApp(phone: string, text: string) {
   let d = phone.replace(/\D/g, '')
   if (d.length === 10) d = '91' + d
-  window.open(`https://wa.me/${d}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
+  // no valid Indian mobile (e.g. a sample patient): let WhatsApp ask who to send it to
+  const valid = /^91[6-9]\d{9}$/.test(d)
+  window.open(`https://wa.me/${valid ? d : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
 }

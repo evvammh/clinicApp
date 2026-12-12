@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Empty, Ring, Sparkline, soft } from '../components/ui'
 import { CLINIC_TYPES, TODAY, fmtDate, rupees, type Appointment } from '../lib/data'
 import { useApp } from '../lib/store'
+import { SampleBanner } from '../components/SampleBanner'
 import { greeting, reasonFor } from '../lib/util'
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
@@ -42,6 +43,8 @@ export function Today() {
           <Button variant="primary" onClick={() => setBook({})}><CalendarPlus size={17} />Book</Button>
         </div>
       </motion.div>
+
+      <motion.div variants={item}><SampleBanner /></motion.div>
 
       {/* bento */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

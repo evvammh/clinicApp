@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { ArrowLeft, CalendarPlus, FileText, ImagePlus, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
+import { SampleBanner } from '../components/SampleBanner'
 import { openWhatsApp } from '../lib/util'
 import { ExerciseGlyph } from '../components/Art'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
@@ -32,6 +33,7 @@ export function Patients() {
         <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Patients</h1><p className="text-[13.5px] text-ink-3">{patients.length} patients · {patients.filter((p) => p.pkg && p.pkg.used < p.pkg.total).length} on a package</p></div>
         <Button variant="primary" onClick={() => setNewPatient(true)}><UserPlus size={17} />New patient</Button>
       </div>
+      <SampleBanner />
       <div className="flex flex-wrap gap-3 items-center">
         <label className="flex-1 min-w-[240px] max-w-[420px] flex items-center gap-2 h-11 px-3 rounded-[10px] border border-line-2 bg-surface focus-within:border-accent">
           <Search size={17} className="text-ink-3" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, phone or condition" className="flex-1 outline-none text-[15px] bg-transparent" />

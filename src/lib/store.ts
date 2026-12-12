@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api, detect, uid, type Me } from './api'
-import { startSync, stopSync } from './sync'
+import { buildSample, isSample } from './sample'
+import { enqueueDelete, startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
   type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
@@ -34,7 +35,7 @@ export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
-interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi' }
+interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
   mode: Mode
@@ -49,6 +50,7 @@ interface State {
   setPackages: (p: Pkg[]) => void
   setFee: (n: number) => void
   startWalkIn: (patientId: string) => void
+  removeSample: () => void
 
   clinic: Clinic
   ai: boolean
@@ -189,6 +191,24 @@ export const useApp = create<State>((set, get) => ({
   },
   setPackages: (p) => set({ packages: p }),
   setFee: (n) => set({ fee: n }),
+  removeSample: () => {
+    const s = get()
+    const gone = s.patients.filter((p) => isSample(p.id))
+    const appts = s.appointments.filter((a) => isSample(a.patientId))
+    const invs = s.invoices.filter((i) => isSample(i.patientId))
+    set({
+      patients: s.patients.filter((p) => !isSample(p.id)),
+      appointments: s.appointments.filter((a) => !isSample(a.patientId)),
+      invoices: s.invoices.filter((i) => !isSample(i.patientId)),
+      draft: s.draft && isSample(s.draft.patientId) ? null : s.draft,
+      patientId: null,
+    })
+    for (const p of gone) { for (const r of p.sessions) enqueueDelete('session', r.id); enqueueDelete('patient', p.id) }
+    for (const a of appts) enqueueDelete('appointment', a.id)
+    for (const i of invs) enqueueDelete('invoice', i.id)
+    get().toast(`Removed ${gone.length} sample patients`)
+    get().go('today')
+  },
   startWalkIn: (patientId) => {
     const s = get()
     const now = new Date()
@@ -365,24 +385,31 @@ async function enterApp(me: Me) {
   const set = useApp.setState
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
   const data = await api<Parameters<typeof assemble>[0]>('data')
   const a = assemble(data)
   applyTheme('physio')
   set({
     user: me.user,
-    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en' },
+    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,
     packages: d.packages?.length ? d.packages : PACKAGES,
     fee: d.fee ?? CLINIC_TYPES.physio.fee,
     patients: a.patients, appointments: a.appointments, invoices: a.invoices,
-    patientId: a.patients[0]?.id ?? null, draft: null, offline: false,
+    patientId: (a.patients.find((p) => p.id === 'sample_meena') ?? a.patients[0])?.id ?? null, draft: null, offline: false,
   })
   startSync(me.user.id)
   const v = viewFromHash()
   set({ mode: 'app', view: v && v !== 'onboarding' && v !== 'session' ? v : 'today' })
+  // First sign-in to an empty clinic: add sample patients. This runs after saving is switched on,
+  // so they are stored like real records, and they can be removed in one tap.
+  if (!d.seeded && data.patient.length === 0 && data.appointment.length === 0) {
+    const s = useApp.getState()
+    const sample = buildSample(s.clinic.doctor, s.clinic.referrers?.[0])
+    set({ ...sample, patientId: sample.patients[0].id, clinic: { ...s.clinic, seeded: true } })
+  }
 }
 
 function bump(get: () => State, set: (p: Partial<State>) => void) {
