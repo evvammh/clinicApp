@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api, detect, uid, type Me } from './api'
 import { buildSample, isSample } from './sample'
+import { withDr } from './util'
 import { enqueueDelete, startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
@@ -391,7 +392,7 @@ async function enterApp(me: Me) {
   applyTheme('physio')
   set({
     user: me.user,
-    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false },
+    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,

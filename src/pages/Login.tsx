@@ -5,6 +5,7 @@ import { Logo } from '../components/Art'
 import { Aurora } from '../components/Shell'
 import { Button, Field, Input } from '../components/ui'
 import { useApp } from '../lib/store'
+import { withDr } from '../lib/util'
 
 /** Brand panel: a goniometer that measures by itself. */
 function LiveGoniometer() {
@@ -130,7 +131,7 @@ export function SetPassword() {
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
         <span className="w-12 h-12 rounded-[15px] grad text-white flex items-center justify-center shadow-glow"><Lock size={22} /></span>
         <h2 className="mt-5 text-[30px] font-bold tracking-[-0.04em] leading-tight">Set your own password</h2>
-        <p className="text-[15px] text-ink-3 mt-1.5">Welcome{user ? `, ${user.name.replace(/^Dr\.?\s*/, 'Dr. ')}` : ''}. Replace the temporary password you were given with one only you know.</p>
+        <p className="text-[15px] text-ink-3 mt-1.5">Welcome{user ? `, ${withDr(user.name)}` : ''}. Replace the temporary password you were given with one only you know.</p>
         <form onSubmit={submit} className="mt-7 flex flex-col gap-4">
           <input type="email" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
           <Field label="Temporary password"><Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus /></Field>

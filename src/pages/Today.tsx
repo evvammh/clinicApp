@@ -35,7 +35,7 @@ export function Today() {
       <motion.div variants={item} className="flex flex-wrap items-end justify-between gap-4 pt-2">
         <div>
           <p className="text-[14px] text-ink-3 font-medium">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="text-[34px] sm:text-[44px] font-bold tracking-[-0.045em] leading-[1.02] mt-1">{greeting()}, <span className="grad-text">{firstName}</span></h1>
+          <h1 className="text-[34px] sm:text-[44px] font-bold tracking-[-0.045em] leading-[1.02] mt-1">{greeting()}, <span className="grad-text">Dr. {firstName}</span></h1>
           <p className="text-[15px] text-ink-3 mt-2">{waiting.length ? `${waiting.length} waiting in the lobby` : 'Nobody waiting right now'}{upcoming[0] ? ` · next booking ${upcoming[0].time}` : ''}</p>
         </div>
         <div className="flex gap-2">

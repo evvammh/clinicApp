@@ -26,3 +26,9 @@ export function openWhatsApp(phone: string, text: string) {
   const valid = /^91[6-9]\d{9}$/.test(d)
   window.open(`https://wa.me/${valid ? d : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
 }
+
+/** Doctors are always addressed with Dr. in front of their name. */
+export function withDr(name: string) {
+  const n = name.trim()
+  return /^dr\.?\s/i.test(n) ? n.replace(/^dr\.?\s*/i, 'Dr. ') : n ? `Dr. ${n}` : n
+}

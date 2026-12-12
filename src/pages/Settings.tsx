@@ -5,6 +5,7 @@ import { TypeIcon } from '../components/Art'
 import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Segmented, Switch } from '../components/ui'
 import { CLINIC_TYPES, STAFF, TYPE_ORDER, rupees, uidLite, type Pkg } from '../lib/data'
 import { useApp } from '../lib/store'
+import { withDr } from '../lib/util'
 
 const SECTIONS = [['clinic', 'Clinic'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['ai', 'AI plugins'], ['privacy', 'Privacy and data']] as const
 
@@ -28,7 +29,7 @@ export function Settings() {
             <CardTitle sub="Printed on sheets, bills and WhatsApp messages">Clinic</CardTitle>
             <form className="grid sm:grid-cols-2 gap-4" onSubmit={(e) => e.preventDefault()}>
               <Field label="Clinic name"><Input value={clinic.name} onChange={(e) => setClinic({ name: e.target.value })} /></Field>
-              <Field label="Owner"><Input value={clinic.doctor} onChange={(e) => setClinic({ doctor: e.target.value })} /></Field>
+              <Field label="Doctor's name" hint="Shown with Dr. everywhere."><Input value={clinic.doctor} onChange={(e) => setClinic({ doctor: e.target.value })} onBlur={(e) => setClinic({ doctor: withDr(e.target.value) })} /></Field>
               <Field label="City"><Input value={clinic.city} onChange={(e) => setClinic({ city: e.target.value })} /></Field>
               <Field label="Phone"><Input value={clinic.phone} onChange={(e) => setClinic({ phone: e.target.value })} /></Field>
               <Field label="Registration number"><Input value={clinic.reg} onChange={(e) => setClinic({ reg: e.target.value })} /></Field>
