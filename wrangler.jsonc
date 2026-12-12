@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Must match the Worker name in Cloudflare
+  "name": "clinicapp",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sahaj-db",
+      "database_id": "73fd0ea5-6f4a-4fd4-8d2b-2a12b57b2ee3",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

@@ -1,4 +1,6 @@
-import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone } from 'lucide-react'
+import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone, Send } from 'lucide-react'
+import { planText } from '../pages/Session'
+import { openWhatsApp } from '../lib/util'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
 import { EXERCISES, FREQ_HI, rupees, type PrescribedExercise } from '../lib/data'
@@ -46,10 +48,6 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
             </div>
             <div className="flex justify-end items-center gap-1 text-[10px] text-[#667781] dark:text-[#8696a0] mt-0.5">{time}<CheckCheck size={14} className="text-[#53bdeb]" /></div>
           </motion.div>
-          <div className="self-end max-w-[80%] rounded-[12px] rounded-tr-[4px] bg-[#d9fdd3] dark:bg-[#005c4b] px-2.5 py-1.5 shadow-sm text-[12.5px]">
-            {hi ? 'हर व्यायाम का वीडियो देखने के लिए नाम पर टैप करें।' : 'Tap any exercise name to watch a short video.'}
-            <div className="flex justify-end items-center gap-1 text-[10px] text-[#667781] dark:text-[#8696a0]">{time}<CheckCheck size={14} className="text-[#53bdeb]" /></div>
-          </div>
         </div>
       </div>
     </div>
@@ -58,7 +56,7 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
 
 /** Full-screen moment after a session is recorded. */
 export function Celebration() {
-  const { celebration: c, closeCelebration, appointments, patients } = useApp()
+  const { celebration: c, closeCelebration, appointments, patients, mode, clinic, lang } = useApp()
   const next = useMemo(() => {
     const a = appointments.filter((x) => x.status === 'arrived').sort((x, y) => x.time.localeCompare(y.time))[0]
     return a ? patients.find((p) => p.id === a.patientId) : undefined
@@ -87,7 +85,9 @@ export function Celebration() {
                 <motion.h2 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="text-[24px] font-bold tracking-[-0.02em]">
                   {c.physio && c.total ? `Session ${c.used} of ${c.total} done` : 'Visit recorded'}
                 </motion.h2>
-                <p className="text-[14px] text-ink-3 mt-1">{c.name.split(' ')[0]}'s {c.physio ? 'exercise plan' : 'prescription'}{c.paid ? ` and ${rupees(c.paid)} receipt` : ' and receipt'} went out on WhatsApp. Next session {c.next.toLowerCase()}; a reminder will go the day before.</p>
+                <p className="text-[14px] text-ink-3 mt-1">{mode === 'app'
+                  ? `Saved to ${c.name.split(' ')[0]}'s record${c.paid ? `, with a ${rupees(c.paid)} bill` : ''}. Next session ${c.next.toLowerCase()}.`
+                  : `${c.name.split(' ')[0]}'s ${c.physio ? 'exercise plan' : 'prescription'}${c.paid ? ` and ${rupees(c.paid)} receipt` : ' and receipt'} went out on WhatsApp. Next session ${c.next.toLowerCase()}; a reminder will go the day before.`}</p>
               </div>
               {c.physio && (
                 <div className="grid grid-cols-2 gap-3">
@@ -95,6 +95,12 @@ export function Celebration() {
                   <Delta label={c.romLabel} from={c.romFrom} to={c.romTo} unit="°" better="up" />
                 </div>
               )}
+              {mode === 'app' && c.physio && (() => {
+                const p = patients.find((x) => x.id === c.patientId)
+                return p && p.current.length > 0 ? (
+                  <Button variant="secondary" onClick={() => openWhatsApp(p.phone, planText(p.name, clinic.name, clinic.phone, p.current, c.next, lang))}><Send size={16} />Send exercise plan on WhatsApp</Button>
+                ) : null
+              })()}
               <div className="flex flex-wrap gap-2">
                 <Button className="flex-1" onClick={() => closeCelebration('today')}>Back to queue</Button>
                 {next && <Button variant="hero" className="flex-[1.4]" onClick={() => closeCelebration('next')}>Start {next.name.split(' ')[0]}<ArrowRight size={17} /></Button>}

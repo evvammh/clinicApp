@@ -1,0 +1,122 @@
+// Saves changes to the server in the background.
+// Watches the store; any patient, appointment, bill or new session record that changes is
+// queued (and kept in this browser until sent), then sent in order. If the network drops,
+// the queue waits and retries, so the clinic keeps working offline.
+
+import { api, ApiError } from './api'
+import type { Appointment, Invoice, Patient, SessionRecord } from './data'
+import { useApp } from './store'
+
+type Kind = 'patient' | 'session' | 'appointment' | 'invoice' | 'clinic'
+interface Job { key: string; kind: Kind; id: string; data: unknown }
+
+let queue: Job[] = []
+let running = false
+let storeKey = ''
+let unsub: (() => void) | null = null
+let retry: ReturnType<typeof setTimeout> | null = null
+
+function persist() {
+  try { localStorage.setItem(storeKey, JSON.stringify(queue)) } catch { /* storage full or blocked: still in memory */ }
+}
+
+function enqueue(kind: Kind, id: string, data: unknown) {
+  const key = kind + ':' + id
+  queue = queue.filter((j) => j.key !== key) // only the newest version matters
+  queue.push({ key, kind, id, data })
+  persist()
+  report()
+  void flush()
+}
+
+function report() {
+  const s = useApp.getState()
+  const state = queue.length === 0 ? 'synced' : navigator.onLine ? 'saving' : 'offline'
+  if (s.sync.state !== state || s.sync.queued !== queue.length) useApp.setState({ sync: { state, queued: queue.length } })
+}
+
+async function flush() {
+  if (running || queue.length === 0) return
+  running = true
+  try {
+    while (queue.length) {
+      const j = queue[0]
+      if (j.kind === 'clinic') await api('clinic', { method: 'PUT', body: j.data })
+      else await api(`records/${j.kind}/${encodeURIComponent(j.id)}`, { method: 'PUT', body: { data: j.data } })
+      queue.shift()
+      persist()
+      report()
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      useApp.getState().toast('Your sign-in expired. Please sign in again; unsaved changes are kept.', 'info')
+      useApp.setState({ mode: 'login' })
+    } else if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+      // a bad record would block the queue forever: drop it and tell the user
+      console.error('dropped change', queue[0], e)
+      queue.shift(); persist()
+      useApp.getState().toast('One change could not be saved. Please check it and try again.', 'info')
+    }
+    useApp.setState({ sync: { state: navigator.onLine ? 'saving' : 'offline', queued: queue.length } })
+    if (retry) clearTimeout(retry)
+    retry = setTimeout(() => void flush(), 8000)
+  } finally {
+    running = false
+  }
+}
+
+const strip = (p: Patient) => { const { sessions: _s, ...rest } = p; void _s; return rest }
+
+export function startSync(userId: string) {
+  stopSync()
+  storeKey = 'sahaj.outbox.' + userId
+  try { queue = JSON.parse(localStorage.getItem(storeKey) ?? '[]') } catch { queue = [] }
+
+  let prev = useApp.getState()
+  let clinicTimer: ReturnType<typeof setTimeout> | null = null
+  unsub = useApp.subscribe((s) => {
+    if (s.mode !== 'app') { prev = s; return }
+    if (s.patients !== prev.patients) diffPatients(prev.patients, s.patients)
+    if (s.appointments !== prev.appointments) diff<Appointment>(prev.appointments, s.appointments, 'appointment')
+    if (s.invoices !== prev.invoices) diff<Invoice>(prev.invoices, s.invoices, 'invoice')
+    if (s.clinic !== prev.clinic || s.aiPlugins !== prev.aiPlugins || s.ai !== prev.ai || s.packages !== prev.packages || s.fee !== prev.fee) {
+      if (clinicTimer) clearTimeout(clinicTimer)
+      clinicTimer = setTimeout(() => {
+        const c = useApp.getState()
+        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+      }, 700)
+    }
+    prev = s
+  })
+  window.addEventListener('online', onOnline)
+  window.addEventListener('offline', report)
+  report()
+  void flush()
+}
+
+export function stopSync(clear = false) {
+  unsub?.(); unsub = null
+  window.removeEventListener('online', onOnline)
+  window.removeEventListener('offline', report)
+  if (clear && storeKey) { try { localStorage.removeItem(storeKey) } catch { /* ignore */ } queue = [] }
+}
+
+export function pendingCount() { return queue.length }
+
+function onOnline() { report(); void flush() }
+
+function diff<T extends { id: string }>(a: T[], b: T[], kind: Kind) {
+  const old = new Map(a.map((x) => [x.id, x]))
+  for (const x of b) if (old.get(x.id) !== x) enqueue(kind, x.id, x)
+}
+
+function diffPatients(a: Patient[], b: Patient[]) {
+  const old = new Map(a.map((x) => [x.id, x]))
+  for (const p of b) {
+    const o = old.get(p.id)
+    if (o === p) continue
+    const seen = new Set<SessionRecord>(o?.sessions ?? [])
+    for (const r of p.sessions) if (!seen.has(r)) enqueue('session', r.id, { ...r, patientId: p.id })
+    enqueue('patient', p.id, strip(p))
+  }
+}

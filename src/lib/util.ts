@@ -17,3 +17,10 @@ export function trend(a?: number, b?: number) {
   if (a == null || b == null) return 0
   return b - a
 }
+
+/** Open WhatsApp (app or web) with a message ready to send to this number. */
+export function openWhatsApp(phone: string, text: string) {
+  let d = phone.replace(/\D/g, '')
+  if (d.length === 10) d = '91' + d
+  window.open(`https://wa.me/${d}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
+}

@@ -3,14 +3,15 @@ import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { TypeIcon } from '../components/Art'
 import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Switch } from '../components/ui'
-import { CLINIC_TYPES, PACKAGES, STAFF, TYPE_ORDER, rupees, type Pkg } from '../lib/data'
+import { CLINIC_TYPES, STAFF, TYPE_ORDER, rupees, uidLite, type Pkg } from '../lib/data'
 import { useApp } from '../lib/store'
 
 const SECTIONS = [['clinic', 'Clinic'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['ai', 'AI plugins'], ['privacy', 'Privacy and data']] as const
 
 export function Settings() {
-  const { clinic, setClinic, setType, aiPlugins, setPlugin, ai, toggleAi, toast } = useApp()
-  const [pkgs, setPkgs] = useState<Pkg[]>(PACKAGES)
+  const { clinic, setClinic, setType, aiPlugins, setPlugin, ai, toggleAi, toast, mode, packages: pkgs, setPackages, fee, setFee, signOut, user } = useApp()
+  const setPkgs = (p: Pkg[]) => setPackages(p)
+  const real = mode === 'app'
   const [hours, setHours] = useState(DAYS.map((d, i) => ({ d, on: i < 6, a: '09:00', b: '13:00', c: '16:00', e: '20:00' })))
   const ct = CLINIC_TYPES[clinic.type]
   const jump = (id: string) => document.getElementById('set-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -41,10 +42,10 @@ export function Settings() {
               {TYPE_ORDER.map((k) => {
                 const t = CLINIC_TYPES[k]; const on = clinic.type === k
                 return (
-                  <button key={k} type="button" aria-pressed={on} onClick={() => { setType(k); toast(`Switched to ${t.label}`) }}
+                  <button key={k} type="button" aria-pressed={on} disabled={real && k !== 'physio'} onClick={() => { setType(k); toast(`Switched to ${t.label}`) }}
                     className={clsx('flex items-center gap-3 p-3 rounded-[16px] border-2 text-left', on ? '' : 'border-line hover:border-line-2')} style={on ? { borderColor: `rgb(${t.accent})` } : undefined}>
                     <span className="w-10 h-10 rounded-[16px] flex items-center justify-center" style={{ background: `rgb(${t.accent} / .1)`, color: `rgb(${t.accent})` }}><TypeIcon type={k} size={20} /></span>
-                    <span className="flex-1"><span className="block text-[14px] font-semibold">{t.label}</span><span className="block text-[12px] text-ink-3">{t.ready ? 'Fully built' : 'Preview'}</span></span>
+                    <span className="flex-1"><span className="block text-[14px] font-semibold">{t.label}</span><span className="block text-[12px] text-ink-3">{t.ready ? 'Fully built' : real ? 'Coming soon' : 'Preview'}</span></span>
                     {on && <Check size={18} style={{ color: `rgb(${t.accent})` }} />}
                   </button>
                 )
@@ -53,10 +54,9 @@ export function Settings() {
           </Card>
 
           <Card><div id="set-packages" className="scroll-mt-24" />
-            <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(ct.fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: 'n' + Date.now(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>
+            <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(ct.fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: uidLite(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>
             <div className="grid sm:grid-cols-2 gap-4 mb-4">
-              <Field label={clinic.type === 'physio' ? 'Single session fee' : 'Consultation fee'}><Input defaultValue={ct.fee} inputMode="numeric" /></Field>
-              <Field label="Follow-up within 7 days"><Input defaultValue={Math.round(ct.fee * 0.6)} inputMode="numeric" /></Field>
+              <Field label={clinic.type === 'physio' ? 'Single session fee (₹)' : 'Consultation fee (₹)'} hint="Charged when a patient has no package."><Input value={fee} onChange={(e) => setFee(Number(e.target.value.replace(/\D/g, '')) || 0)} inputMode="numeric" /></Field>
             </div>
             {clinic.type === 'physio' && (
               <ul className="border border-line rounded-[16px] divide-y divide-line">
@@ -87,9 +87,9 @@ export function Settings() {
           </Card>
 
           <Card><div id="set-team" className="scroll-mt-24" />
-            <CardTitle sub="Each person sees only what their role needs" right={<Button size="sm" onClick={() => toast('Invite sent on WhatsApp')}><Plus size={15} />Invite</Button>}>Team</CardTitle>
+            <CardTitle sub="Each person sees only what their role needs" right={<Button size="sm" onClick={() => toast(real ? 'Ask your Sahaj contact to add a colleague for now' : 'Invite sent on WhatsApp')}><Plus size={15} />Invite</Button>}>Team</CardTitle>
             <ul className="flex flex-col divide-y divide-line">
-              {STAFF.map((s, i) => (
+              {(real && user ? [{ name: clinic.doctor, role: 'Physiotherapist · Owner', initials: '', on: true }] : STAFF).map((s, i) => (
                 <li key={s.name} className="flex items-center gap-3 py-3"><Avatar name={i === 0 ? clinic.doctor : s.name} size={38} />
                   <div className="flex-1"><div className="text-[14px] font-semibold">{i === 0 ? clinic.doctor : s.name}</div><div className="text-[12.5px] text-ink-3">{s.role}</div></div>
                   {i === 0 ? <Badge tone="accent">Owner</Badge> : <Badge>Active</Badge>}
@@ -117,16 +117,37 @@ export function Settings() {
           <Card><div id="set-privacy" className="scroll-mt-24" />
             <CardTitle>Privacy and data</CardTitle>
             <div className="flex gap-3 items-start text-[13.5px] text-ink-2"><ShieldCheck size={20} className="text-accent flex-none" />
-              <p>Patient consent is recorded at registration, as the DPDP Act requires. Data is stored in India. Every view and change is logged. You can export everything as a spreadsheet at any time.</p></div>
+              <p>{real
+                ? 'Patient consent is recorded at registration, as the DPDP Act requires. Records are stored on Cloudflare in the Asia-Pacific region and only people signed in to this clinic can see them. Every sign-in, view and change is logged.'
+                : 'Patient consent is recorded at registration, as the DPDP Act requires. Every view and change is logged. You can export everything as a spreadsheet at any time.'}</p></div>
             <div className="flex flex-wrap gap-2 mt-4">
-              <Button onClick={() => toast('Export started · we will WhatsApp you the link')}>Export all data</Button>
-              <Button variant="danger" onClick={() => { try { localStorage.removeItem('sahaj.clinic') } catch { /* blocked */ } location.hash = ''; location.reload() }}><RotateCcw size={15} />Restart setup (demo)</Button>
+              <Button onClick={() => real ? exportCsv() : toast('Export started · we will WhatsApp you the link')}>Export all data</Button>
+              {real
+                ? <Button variant="danger" onClick={() => void signOut()}><RotateCcw size={15} />Sign out{user ? ` ${user.email}` : ''}</Button>
+                : <Button variant="danger" onClick={() => { try { localStorage.removeItem('sahaj.clinic') } catch { /* blocked */ } location.hash = ''; location.reload() }}><RotateCcw size={15} />Restart setup (demo)</Button>}
             </div>
           </Card>
         </div>
       </div>
     </div>
   )
+}
+
+function exportCsv() {
+  const { patients, invoices } = useApp.getState()
+  const esc = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t }
+  const rows: unknown[][] = [['Type', 'Patient', 'Phone', 'Date', 'Pain', 'Range (°)', 'Condition / item', 'Note', 'Amount']]
+  for (const p of patients) {
+    rows.push(['Patient', p.name, p.phone, p.consentAt?.slice(0, 10) ?? '', '', '', p.condition, p.goal, ''])
+    for (const r of p.sessions) rows.push(['Session', p.name, p.phone, r.date, r.pain, r.rom, r.modalities.join('; '), r.note, ''])
+  }
+  for (const i of invoices) { const p = patients.find((x) => x.id === i.patientId); rows.push(['Bill', p?.name ?? '', p?.phone ?? '', i.date, '', '', i.items.map((x) => x.label).join('; '), `${i.id} · ${i.mode} · ${i.status}`, i.total]) }
+  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `sahaj-export-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

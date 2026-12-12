@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { CalendarDays, CheckCircle2, Cloud, CloudOff, IndianRupee, LayoutGrid, Moon, Search, Settings, Sparkles, Sun, Users } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Cloud, CloudOff, IndianRupee, LayoutGrid, LogOut, Moon, RefreshCw, Search, Settings, Sparkles, Sun, Users } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CLINIC_TYPES } from '../lib/data'
@@ -20,7 +20,7 @@ export function Aurora() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { view, go, clinic, setPalette } = useApp()
+  const { view, go, clinic, setPalette, mode, signOut } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const draft = useApp((s) => s.draft)
   const patients = useApp((s) => s.patients)
@@ -66,7 +66,12 @@ export function Shell({ children }: { children: ReactNode }) {
               </motion.button>
             )}
           </AnimatePresence>
-          <div className="mt-auto p-3">
+          <div className="mt-auto p-3 flex flex-col gap-2">
+            {mode === 'app' && (
+              <button type="button" onClick={() => void signOut()} className="flex items-center gap-3 h-11 px-4 rounded-[15px] text-[14px] font-medium text-ink-3 hover:bg-ink/[.05] hover:text-ink">
+                <LogOut size={18} />Sign out
+              </button>
+            )}
             <button type="button" onClick={() => go('settings')} className="w-full flex items-center gap-3 p-3 rounded-[18px] bg-ink/[.04] hover:bg-ink/[.07] text-left">
               <span className="w-10 h-10 rounded-[13px] grad text-white flex items-center justify-center"><TypeIcon type={clinic.type} size={19} /></span>
               <span className="leading-tight min-w-0">
@@ -98,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function TopBar() {
-  const { clinic, ai, toggleAi, offline, toggleOffline, pendingSync, setPalette, go, theme, setTheme } = useApp()
+  const { clinic, ai, toggleAi, offline, toggleOffline, pendingSync, setPalette, go, theme, setTheme, mode, sync } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -118,12 +123,21 @@ function TopBar() {
         </button>
         <div className="flex-1 hidden md:block" />
         <div className="glass flex items-center gap-1 p-1 rounded-[16px] border border-line/80 shadow-card">
+          {mode === 'app' ? (
+            <span role="status" title={sync.state === 'synced' ? 'Everything is saved' : sync.state === 'saving' ? 'Saving changes' : 'No internet. Changes are kept on this device and will save when you are back online.'}
+              className={clsx('hidden sm:inline-flex items-center gap-2 h-10 px-3 rounded-[12px] text-[12.5px] font-semibold', sync.state === 'offline' ? 'bg-warn-bg text-warn-ink' : 'text-ink-2')}>
+              {sync.state === 'offline' ? <CloudOff size={16} /> : sync.state === 'saving' ? <RefreshCw size={15} className="animate-spin" /> : <Cloud size={16} />}
+              {sync.state === 'offline' ? `Offline · ${sync.queued} to save` : sync.state === 'saving' ? 'Saving…' : 'Saved'}
+              {sync.state === 'synced' && <CheckCircle2 size={14} className="text-good-dot" />}
+            </span>
+          ) : (
           <button type="button" onClick={toggleOffline} aria-pressed={offline} title="Try offline mode"
             className={clsx('hidden sm:inline-flex items-center gap-2 h-10 px-3 rounded-[12px] text-[12.5px] font-semibold transition-colors', offline ? 'bg-warn-bg text-warn-ink' : 'text-ink-2 hover:bg-ink/[.05]')}>
             {offline ? <CloudOff size={16} /> : <Cloud size={16} />}
             {offline ? (pendingSync ? `${pendingSync} to sync` : 'Offline') : 'Synced'}
             {!offline && <CheckCircle2 size={14} className="text-good-dot" />}
           </button>
+          )}
           <button type="button" onClick={toggleAi} aria-pressed={ai} title="AI plugins"
             className={clsx('inline-flex items-center gap-2 h-10 px-3 rounded-[12px] text-[12.5px] font-semibold transition-all', ai ? 'grad text-white shadow-glow' : 'text-ink-3 hover:bg-ink/[.05]')}>
             <Sparkles size={16} /> <span className="hidden sm:inline">AI</span>
@@ -142,7 +156,7 @@ function TopBar() {
           <span className="hidden xl:block text-[13px] font-semibold leading-tight text-left">{clinic.doctor}<br /><span className="font-normal text-ink-3 text-[11.5px]">{ct.short}</span></span>
         </button>
       </div>
-      {!ct.ready && (
+      {!ct.ready && mode === 'demo' && (
         <div className="mx-4 sm:mx-6 lg:mx-8 mb-2 rounded-[14px] grad text-white text-[12.5px] text-center py-2 px-4 max-w-[1376px] xl:mx-auto">
           {ct.label} is a template preview. Physiotherapy is fully built. <button type="button" className="underline font-semibold" onClick={() => go('settings')}>Change clinic type</button>
         </div>

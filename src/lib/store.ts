@@ -1,7 +1,9 @@
 import { create } from 'zustand'
+import { api, detect, uid, type Me } from './api'
+import { startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
-  type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region,
+  type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
 } from './data'
 
 export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'settings'
@@ -29,9 +31,25 @@ export interface Celebration { patientId: string; name: string; used?: number; t
 
 export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 
+export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app'
+export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
+
 interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string }
 
 interface State {
+  mode: Mode
+  user: Me['user'] | null
+  sync: SyncInfo
+  packages: Pkg[]
+  fee: number
+  boot: () => Promise<void>
+  signIn: (email: string, password: string) => Promise<string | null>
+  signOut: () => Promise<void>
+  setPassword: (current: string, next: string) => Promise<string | null>
+  setPackages: (p: Pkg[]) => void
+  setFee: (n: number) => void
+  startWalkIn: (patientId: string) => void
+
   clinic: Clinic
   ai: boolean
   offline: boolean
@@ -77,7 +95,7 @@ interface State {
   openCheckout: (o: boolean) => void
   completeSession: (mode: Invoice['mode'], sellPkgId?: string) => void
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
-  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'>) => string
+  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string }) => string
   collectDue: (invId: string, mode: Invoice['mode']) => void
 }
 
@@ -120,7 +138,67 @@ function viewFromHash(): View | null {
 
 let toastId = 1
 
+function invoiceId() {
+  const d = new Date()
+  return `INV-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${uid().slice(0, 4).toUpperCase()}`
+}
+
+/** Turn the server's records into the shapes the screens use. */
+function assemble(data: { patient: Patient[]; session: (SessionRecord & { patientId: string })[]; appointment: Appointment[]; invoice: Invoice[] }) {
+  const byPatient = new Map<string, SessionRecord[]>()
+  for (const r of data.session) { const { patientId, ...rec } = r; (byPatient.get(patientId) ?? byPatient.set(patientId, []).get(patientId)!).push(rec) }
+  const patients = data.patient.map((p) => ({ ...p, current: p.current ?? [], tags: p.tags ?? [], balance: p.balance ?? 0, sessions: (byPatient.get(p.id) ?? []).sort((a, b) => a.date.localeCompare(b.date) || a.no - b.no) }))
+  patients.sort((a, b) => a.name.localeCompare(b.name))
+  return { patients, appointments: data.appointment, invoices: [...data.invoice].sort((a, b) => b.date.localeCompare(a.date)) }
+}
+
 export const useApp = create<State>((set, get) => ({
+  mode: 'loading',
+  user: null,
+  sync: { state: 'synced', queued: 0 },
+  packages: PACKAGES,
+  fee: CLINIC_TYPES.physio.fee,
+
+  boot: async () => {
+    const r = await detect()
+    if (r.mode === 'demo') { set({ mode: 'demo' }); return }
+    if (r.mode === 'login' || !r.me) { set({ mode: 'login' }); return }
+    await enterApp(r.me)
+  },
+  signIn: async (email, password) => {
+    try {
+      await api('login', { method: 'POST', body: { email, password } })
+      const me = await api<Me>('me')
+      await enterApp(me)
+      return null
+    } catch (e) { return e instanceof Error ? e.message : 'Could not sign in.' }
+  },
+  signOut: async () => {
+    try { await api('logout', { method: 'POST' }) } catch { /* signed out locally anyway */ }
+    stopSync(true)
+    try { localStorage.removeItem('sahaj.lastUser') } catch { /* ignore */ }
+    set({ mode: 'login', user: null, patients: [], appointments: [], invoices: [], draft: null, patientId: null })
+  },
+  setPassword: async (current, next) => {
+    try {
+      await api('password', { method: 'POST', body: { current, next } })
+      const me = await api<Me>('me')
+      await enterApp(me)
+      return null
+    } catch (e) { return e instanceof Error ? e.message : 'Could not change the password.' }
+  },
+  setPackages: (p) => set({ packages: p }),
+  setFee: (n) => set({ fee: n }),
+  startWalkIn: (patientId) => {
+    const s = get()
+    const now = new Date()
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    const id = uid('a_')
+    const n = s.appointments.filter((x) => x.date === TODAY).length + 1
+    set({ appointments: [...s.appointments, { id, patientId, date: TODAY, time, mins: 45, kind: 'Session', status: 'arrived', token: 'A-' + String(n).padStart(2, '0'), room: 'Bay 1' }] })
+    get().startSession(id)
+  },
+
   clinic: startClinic,
   ai: true,
   offline: false,
@@ -157,7 +235,7 @@ export const useApp = create<State>((set, get) => ({
     if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v)
     window.scrollTo({ top: 0 })
   },
-  setClinic: (c) => { const clinic = { ...get().clinic, ...c }; set({ clinic }); writeStored(clinic) },
+  setClinic: (c) => { const clinic = { ...get().clinic, ...c }; set({ clinic }); if (get().mode === 'demo') writeStored(clinic) },
   setType: (t) => {
     const ct = CLINIC_TYPES[t]
     const clinic = { ...get().clinic, type: t, name: ct.clinicName, doctor: ct.doctor }
@@ -168,6 +246,7 @@ export const useApp = create<State>((set, get) => ({
   toggleAi: () => set({ ai: !get().ai }),
   toggleOffline: () => {
     const s = get()
+    if (s.mode === 'app') return
     if (s.offline && s.pendingSync > 0) { get().toast(`Back online · ${s.pendingSync} change${s.pendingSync > 1 ? 's' : ''} synced`, 'good'); set({ offline: false, pendingSync: 0 }) }
     else set({ offline: !s.offline })
   },
@@ -231,20 +310,20 @@ export const useApp = create<State>((set, get) => ({
     const items: { label: string; amount: number }[] = []
     if (physio) {
       if (sellPkgId) {
-        const k = PACKAGES.find((x) => x.id === sellPkgId)!
+        const k = s.packages.find((x) => x.id === sellPkgId)!
         pkg = { pkgId: k.id, used: 0, total: k.sessions, boughtOn: TODAY, paid: k.price }
         items.push({ label: k.name + ' package', amount: k.price })
       }
       if (pkg && pkg.used < pkg.total) {
         pkg = { ...pkg, used: pkg.used + 1 }
         items.push({ label: `Session ${pkg.used} of ${pkg.total} (package)`, amount: 0 })
-      } else items.push({ label: 'Physiotherapy session', amount: ct.fee })
+      } else items.push({ label: 'Physiotherapy session', amount: s.fee })
       d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => items.push({ label: m, amount: EXTRA_CHARGES[m] }))
     } else items.push({ label: 'Consultation', amount: ct.fee })
     const total = items.reduce((a, b) => a + b.amount, 0)
-    const inv: Invoice = { id: 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
+    const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
-      id: 'new-' + Date.now(), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
+      id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: d.modalities, exercises: d.exercises, note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.clinic.doctor,
     }
     set({
@@ -259,14 +338,14 @@ export const useApp = create<State>((set, get) => ({
   },
   book: (a) => {
     const s = get()
-    const id = 'a' + Date.now()
+    const id = uid('a_')
     set({ appointments: [...s.appointments, { ...a, id, status: 'booked', token: a.date === TODAY ? 'A-' + String(s.appointments.filter((x) => x.date === TODAY).length + 1).padStart(2, '0') : undefined }], bookOpen: null })
     bump(get, set)
     const p = s.patients.find((x) => x.id === a.patientId)
-    get().toast(`Booked ${p?.name ?? ''} · confirmation sent on WhatsApp`)
+    get().toast(s.mode === 'app' ? `Booked ${p?.name ?? ''}` : `Booked ${p?.name ?? ''} · confirmation sent on WhatsApp`)
   },
   addPatient: (np) => {
-    const id = 'p' + Date.now()
+    const id = uid('p_')
     const p: Patient = { ...np, id, goal: '', sessions: [], current: [], tags: ['New'], balance: 0 }
     set({ patients: [p, ...get().patients], newPatientOpen: false })
     bump(get, set)
@@ -278,9 +357,32 @@ export const useApp = create<State>((set, get) => ({
     const inv = get().invoices.find((i) => i.id === invId)
     if (inv) set({ patients: get().patients.map((p) => (p.id === inv.patientId ? { ...p, balance: 0 } : p)) })
     bump(get, set)
-    get().toast('Payment recorded · receipt sent')
+    get().toast(get().mode === 'app' ? 'Payment recorded' : 'Payment recorded · receipt sent')
   },
 }))
+
+async function enterApp(me: Me) {
+  const set = useApp.setState
+  try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
+  if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number }>
+  const data = await api<Parameters<typeof assemble>[0]>('data')
+  const a = assemble(data)
+  applyTheme('physio')
+  set({
+    user: me.user,
+    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: d.doctor ?? me.user.name, city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '' },
+    ai: d.ai ?? true,
+    aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,
+    packages: d.packages?.length ? d.packages : PACKAGES,
+    fee: d.fee ?? CLINIC_TYPES.physio.fee,
+    patients: a.patients, appointments: a.appointments, invoices: a.invoices,
+    patientId: a.patients[0]?.id ?? null, draft: null, offline: false,
+  })
+  startSync(me.user.id)
+  const v = viewFromHash()
+  set({ mode: 'app', view: v && v !== 'onboarding' && v !== 'session' ? v : 'today' })
+}
 
 function bump(get: () => State, set: (p: Partial<State>) => void) {
   if (get().offline) set({ pendingSync: get().pendingSync + 1 })

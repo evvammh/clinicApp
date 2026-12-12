@@ -2,9 +2,10 @@ import clsx from 'clsx'
 import { ArrowLeft, CalendarPlus, FileText, ImagePlus, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
+import { openWhatsApp } from '../lib/util'
 import { ExerciseGlyph } from '../components/Art'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
-import { CLINIC_TYPES, PACKAGES, REGIONS, TODAY, fmtDate, rupees, type Patient } from '../lib/data'
+import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient } from '../lib/data'
 import { exById, useApp } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -76,15 +77,16 @@ export function Patients() {
 }
 
 export function PatientProfile() {
-  const { patients, patientId, go, setBook, appointments, invoices, clinic, ai, aiPlugins, toast, startSession } = useApp()
+  const { patients, patientId, go, setBook, appointments, invoices, clinic, ai, aiPlugins, toast, startSession, packages, mode, startWalkIn, setNewPatient } = useApp()
   const p = patients.find((x) => x.id === patientId) ?? patients[0]
   const [tab, setTab] = useState<'progress' | 'sessions' | 'billing' | 'files'>('progress')
+  if (!p) return <Card><Empty icon={<Users size={22} />} title="No patients yet" sub="Add your first patient to start." action={<Button variant="primary" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} /></Card>
   const physio = clinic.type === 'physio'
   const ct = CLINIC_TYPES[clinic.type]
   const reg = REGIONS[p.region]
   const first = p.sessions[0]; const last = p.sessions[p.sessions.length - 1]
   const data = p.sessions.map((s) => ({ label: fmtDate(s.date), pain: s.pain, rom: s.rom }))
-  const pkgInfo = p.pkg ? PACKAGES.find((k) => k.id === p.pkg!.pkgId) : null
+  const pkgInfo = p.pkg ? packages.find((k) => k.id === p.pkg!.pkgId) : null
   const upcoming = appointments.filter((a) => a.patientId === p.id && a.date >= TODAY && (a.status === 'booked' || a.status === 'arrived')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const myInv = invoices.filter((i) => i.patientId === p.id)
   const todayArrived = upcoming.find((a) => a.date === TODAY && a.status === 'arrived')
@@ -101,8 +103,13 @@ export function PatientProfile() {
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`tel:${p.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-2 h-11 px-4 rounded-[10px] border border-line-2 bg-surface text-sm font-semibold hover:bg-ink/[.03]"><Phone size={16} />{p.phone}</a>
-          <Button onClick={() => toast(`WhatsApp opened for ${p.name.split(' ')[0]}`)}><MessageCircle size={16} />WhatsApp</Button>
-          {todayArrived ? <Button variant="primary" onClick={() => startSession(todayArrived.id)}>Start {ct.visitWord}</Button> : <Button variant="primary" onClick={() => setBook({ patientId: p.id })}><CalendarPlus size={16} />Book</Button>}
+          <Button onClick={() => mode === 'app' ? openWhatsApp(p.phone, `Hello ${p.name.split(' ')[0]}, this is ${clinic.name}.`) : toast(`WhatsApp opened for ${p.name.split(' ')[0]}`)}><MessageCircle size={16} />WhatsApp</Button>
+          {todayArrived
+            ? <Button variant="hero" onClick={() => startSession(todayArrived.id)}>Start {ct.visitWord}</Button>
+            : <>
+                <Button onClick={() => setBook({ patientId: p.id })}><CalendarPlus size={16} />Book</Button>
+                {mode === 'app' && <Button variant="hero" onClick={() => startWalkIn(p.id)}>Start {ct.visitWord} now</Button>}
+              </>}
         </div>
       </div>
 
@@ -132,8 +139,8 @@ export function PatientProfile() {
             {physio && ai && aiPlugins.summary && p.sessions.length > 1 && (
               <Card className="border-accent/30 bg-accent/[.03]">
                 <div className="flex gap-3"><Sparkles size={18} className="text-accent flex-none mt-0.5" />
-                  <div className="text-[14px] leading-relaxed"><span className="font-semibold">Summary for referral letter.</span> {p.name.split(' ')[0]} has had {p.sessions.length} sessions for {p.condition.charAt(0).toLowerCase() + p.condition.slice(1)}. Pain has come down from {first.pain}/10 to {last.pain}/10 and {reg.rom.toLowerCase()} has improved from {first.rom}° to {last.rom}°. Home programme: {p.current.map((x) => exById(x.id).name.toLowerCase()).join(', ') || 'not yet set'}.
-                    <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => toast('Copied. Paste it into your letter.')}>Copy</Button><Button size="sm" variant="ghost" onClick={() => toast(`Sent to ${p.referredBy ?? 'the referring doctor'}`)}>Send to {p.referredBy ? p.referredBy.split(',')[0] : 'doctor'}</Button></div></div>
+                  <div className="text-[14px] leading-relaxed"><span className="font-semibold">Summary for referral letter.</span> <span id="ai-summary">{p.name.split(' ')[0]} has had {p.sessions.length} sessions for {p.condition.charAt(0).toLowerCase() + p.condition.slice(1)}. Pain has come down from {first.pain}/10 to {last.pain}/10 and {reg.rom.toLowerCase()} has improved from {first.rom}° to {last.rom}°. Home programme: {p.current.map((x) => exById(x.id).name.toLowerCase()).join(', ') || 'not yet set'}.</span>
+                    <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => { const el = document.getElementById('ai-summary'); navigator.clipboard?.writeText(el?.innerText ?? '').then(() => toast('Copied. Paste it into your letter.'), () => toast('Select the text to copy it.', 'info')) }}>Copy</Button>{mode === 'demo' && <Button size="sm" variant="ghost" onClick={() => toast(`Sent to ${p.referredBy ?? 'the referring doctor'}`)}>Send to {p.referredBy ? p.referredBy.split(',')[0] : 'doctor'}</Button>}</div></div>
                 </div>
               </Card>
             )}
@@ -219,7 +226,7 @@ export function PatientProfile() {
             <ImagePlus size={26} className="text-accent" />
             <span className="font-semibold">Add X-ray, MRI report or photo</span>
             <span className="text-[13px] text-ink-3">Drop files here or tap to choose. Stored with the patient's record.</span>
-            <input type="file" multiple className="sr-only" onChange={(e) => { const n = e.target.files?.length ?? 0; if (n) toast(`${n} file${n > 1 ? 's' : ''} added to ${p.name.split(' ')[0]}'s record`) }} />
+            <input type="file" multiple className="sr-only" onChange={(e) => { const n = e.target.files?.length ?? 0; if (n) toast(mode === 'app' ? 'File storage is coming in the next update.' : `${n} file${n > 1 ? 's' : ''} added to ${p.name.split(' ')[0]}'s record`, mode === 'app' ? 'info' : 'good') }} />
           </label>
         </Card>
       )}

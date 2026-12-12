@@ -180,6 +180,7 @@ export interface Patient {
   current: PrescribedExercise[]
   tags: string[]
   balance: number
+  consentAt?: string // when the patient agreed to their records being kept (DPDP)
 }
 
 // ---------- Dates ----------
@@ -320,3 +321,5 @@ export const STAFF = [
   { name: 'Dr. Karan Malhotra', role: 'Physiotherapist', initials: 'KM', on: true },
   { name: 'Pooja Shetty', role: 'Front desk', initials: 'PS', on: true },
 ]
+
+export function uidLite() { return 'k' + Math.random().toString(36).slice(2, 10) }

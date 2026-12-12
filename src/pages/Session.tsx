@@ -6,9 +6,9 @@ import { ExerciseGlyph } from '../components/Art'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Modal, Ring, Segmented, Sparkline, Stepper, soft } from '../components/ui'
-import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MODALITIES, PACKAGES, REGIONS, rupees, type Invoice, type Region } from '../lib/data'
+import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MODALITIES, REGIONS, rupees, type Invoice, type Region } from '../lib/data'
 import { exById, useApp } from '../lib/store'
-import { reasonFor } from '../lib/util'
+import { openWhatsApp, reasonFor } from '../lib/util'
 
 const NEXT = ['Tomorrow', 'In 2 days', 'In 3 days', 'Next week']
 const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
@@ -99,7 +99,7 @@ function PhysioSession() {
         <div className="flex flex-col gap-5">
           <Card>
             <CardTitle sub="Tap where it hurts, then drag the dial"
-              right={s.ai && s.aiPlugins.dictation && (
+              right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && (
                 <Button size="sm" variant={d.dictated ? 'secondary' : 'hero'} onClick={dictate}>
                   {d.dictated ? <Check size={15} /> : <Mic size={15} />}{d.dictated ? 'Dictated' : 'Dictate'}
                 </Button>
@@ -231,7 +231,7 @@ function PhysioSession() {
                 <PhonePreview name={p.name} clinic={s.clinic.name} exercises={d.exercises} next={hi ? NEXT_HI[d.next] : d.next} lang={s.lang} phone={s.clinic.phone} />
               </motion.div>
             ) : (
-              <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" aria-label="Preview of the printed sheet">
+              <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" aria-label="Preview of the printed sheet">
                 <div className="flex justify-between gap-3 pb-3 border-b-2 border-[rgb(var(--accent))]">
                   <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{CLINIC_TYPES.physio.quals} · Reg. {s.clinic.reg}</div></div>
                   <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
@@ -258,8 +258,8 @@ function PhysioSession() {
             <div className="flex flex-wrap gap-1.5">{NEXT.map((n) => <Chip key={n} on={d.next === n} onClick={() => s.updateDraft({ next: n })}>{n}</Chip>)}</div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')}><Send size={16} />Send now</Button>
-            <Button onClick={() => s.toast('Sent to the front-desk printer')}><Printer size={16} />Print</Button>
+            <Button onClick={() => s.mode === 'app' ? openWhatsApp(p.phone, planText(p.name, s.clinic.name, s.clinic.phone, d.exercises, d.next, s.lang)) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
+            <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => window.print(), 450) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null}>
             Finish session{extras.length ? ` · ${rupees(extras.reduce((a, m) => a + EXTRA_CHARGES[m], 0))} extra` : ''}
@@ -284,11 +284,11 @@ function Checkout() {
   const pkgActive = p.pkg && p.pkg.used < p.pkg.total
   const lines: { label: string; amount: number; note?: string }[] = []
   if (physio) {
-    const k = sell ? PACKAGES.find((x) => x.id === sell)! : null
+    const k = sell ? s.packages.find((x) => x.id === sell)! : null
     if (k) lines.push({ label: k.name + ' package', amount: k.price })
     if (pkgActive && !k) lines.push({ label: `Session ${p.pkg!.used + 1} of ${p.pkg!.total}`, amount: 0, note: 'From package' })
     else if (k) lines.push({ label: `Session 1 of ${k.sessions}`, amount: 0, note: 'From new package' })
-    else lines.push({ label: 'Physiotherapy session', amount: ct.fee })
+    else lines.push({ label: 'Physiotherapy session', amount: s.fee })
     d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => lines.push({ label: m, amount: EXTRA_CHARGES[m] }))
   } else lines.push({ label: 'Consultation', amount: ct.fee })
   const total = lines.reduce((a, b) => a + b.amount, 0)
@@ -301,15 +301,15 @@ function Checkout() {
           <div>
             <div className="text-[13px] font-semibold mb-2">{p.pkg ? 'Package finished. Renew?' : 'No package yet. Offer one?'}</div>
             <div className="grid gap-2">
-              {[null, ...PACKAGES.map((k) => k.id)].map((id) => {
-                const k = id ? PACKAGES.find((x) => x.id === id)! : null
+              {[null, ...s.packages.map((k) => k.id)].map((id) => {
+                const k = id ? s.packages.find((x) => x.id === id)! : null
                 const on = sell === id
                 return (
                   <button key={id ?? 'none'} type="button" aria-pressed={on} onClick={() => setSell(id)}
                     className={clsx('flex items-center gap-3 p-3.5 rounded-[16px] border text-left transition-colors', on ? 'border-accent bg-accent/[.06]' : 'border-line-2 hover:border-ink-4')}>
                     <span className={clsx('w-5 h-5 rounded-full border-2 flex items-center justify-center', on ? 'border-accent' : 'border-line-2')}>{on && <span className="w-2.5 h-2.5 rounded-full bg-accent" />}</span>
                     <span className="flex-1 text-[14px] font-medium">{k ? k.name : 'Pay for this session only'}</span>
-                    <span className="num text-[14px] font-semibold">{k ? rupees(k.price) : rupees(ct.fee)}</span>
+                    <span className="num text-[14px] font-semibold">{k ? rupees(k.price) : rupees(physio ? s.fee : ct.fee)}</span>
                   </button>
                 )
               })}
@@ -356,7 +356,7 @@ function ConsultSession() {
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
           <Card>
-            <CardTitle right={s.ai && s.aiPlugins.dictation && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
+            <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{ct.complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
           </Card>
           <Card>
@@ -418,4 +418,18 @@ function ConsultSession() {
       <Checkout />
     </div>
   )
+}
+
+/** The home programme as a WhatsApp message. */
+export function planText(name: string, clinic: string, phone: string, exercises: { id: string; sets: number; reps: number; hold?: number; freq: string }[], next: string, lang: 'en' | 'hi') {
+  const hi = lang === 'hi'
+  const lines = exercises.map((x, i) => {
+    const e = exById(x.id)
+    const freq = hi ? FREQ_HI[x.freq as keyof typeof FREQ_HI] : x.freq.toLowerCase()
+    const hold = x.hold ? (hi ? `, ${x.hold} सेकंड रोकें` : `, hold ${x.hold}s`) : ''
+    return `${i + 1}. *${hi ? e.hi : e.name}*: ${x.sets} × ${x.reps}${hold}, ${freq}\n   ${hi ? e.cueHi : e.cue}`
+  })
+  return hi
+    ? `नमस्ते ${name.split(' ')[0]}, ${clinic} से आपके घर के व्यायाम:\n\n${lines.join('\n')}\n\nअगला सेशन: ${NEXT_HI[next] ?? next}\nदर्द 5/10 से ज़्यादा हो तो व्यायाम रोकें और ${phone} पर फ़ोन करें।`
+    : `Hello ${name.split(' ')[0]}, your home exercises from ${clinic}:\n\n${lines.join('\n')}\n\nNext session: ${next.toLowerCase()}\nStop and call ${phone} if pain goes above 5/10.`
 }

@@ -157,11 +157,12 @@ export function NewPatientDialog() {
   const [sex, setSex] = useState<'M' | 'F'>('F')
   const [region, setRegion] = useState<Region>('Knee')
   const [condition, setCondition] = useState('')
-  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition('') } }, [newPatientOpen])
-  const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10
+  const [consent, setConsent] = useState(false)
+  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition(''); setConsent(false) } }, [newPatientOpen])
+  const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10 && consent
   return (
     <Modal open={newPatientOpen} onClose={() => setNewPatient(false)} title="New patient"
-      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition || `${region} pain` }); go('patient', id) }}>Add patient</Button></>}>
+      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition || `${region} pain`, consentAt: new Date().toISOString() }); go('patient', id) }}>Add patient</Button></>}>
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
         <Field label="Mobile number" hint="We'll look up their ABHA from this number when ABDM is connected.">
           <Input inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -176,6 +177,10 @@ export function NewPatientDialog() {
           <Select value={region} onChange={(e) => setRegion(e.target.value as Region)}>{Object.keys(REGIONS).map((r) => <option key={r}>{r}</option>)}</Select>
         </Field>
         <Field label="Condition (optional)"><Input value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="e.g. Knee pain after a fall" /></Field>
+        <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-ink/[.04] cursor-pointer">
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 accent-[rgb(var(--accent))] flex-none" />
+          <span className="text-[13px] text-ink-2 leading-snug">The patient agrees that the clinic may keep their health records to treat them, and knows they can ask for a copy or for deletion.</span>
+        </label>
       </form>
     </Modal>
   )

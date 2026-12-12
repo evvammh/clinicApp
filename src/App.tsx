@@ -6,6 +6,7 @@ import { Shell } from './components/Shell'
 import { useApp, VIEWS, type View } from './lib/store'
 import { Billing } from './pages/Billing'
 import { Calendar } from './pages/Calendar'
+import { Login, SetPassword, Splash } from './pages/Login'
 import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
@@ -16,6 +17,10 @@ export default function App() {
   const view = useApp((s) => s.view)
   const go = useApp((s) => s.go)
   const onboarded = useApp((s) => s.clinic.onboarded)
+  const mode = useApp((s) => s.mode)
+  const boot = useApp((s) => s.boot)
+
+  useEffect(() => { void boot() }, [boot])
 
   useEffect(() => {
     const onHash = () => {
@@ -26,7 +31,10 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [go, onboarded])
 
-  if (view === 'onboarding') return <Onboarding />
+  if (mode === 'loading') return <Splash />
+  if (mode === 'login') return <Login />
+  if (mode === 'password') return <SetPassword />
+  if (view === 'onboarding' && mode === 'demo') return <Onboarding />
 
   return (
     <>

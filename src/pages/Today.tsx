@@ -11,7 +11,7 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: soft } }
 
 export function Today() {
-  const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, draft } = useApp()
+  const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, draft, mode } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const physio = clinic.type === 'physio'
   const todays = appointments.filter((a) => a.date === TODAY).sort((a, b) => a.time.localeCompare(b.time))
@@ -72,7 +72,9 @@ export function Today() {
             </div>
           </motion.div>
         ) : (
-          <motion.div variants={item} className="col-span-2 row-span-2"><Card className="h-full"><Empty icon={<UserCheck size={24} />} title="Queue is clear" sub="Everyone booked for today has been seen." action={<Button variant="primary" onClick={() => setBook({})}>Book an appointment</Button>} /></Card></motion.div>
+          <motion.div variants={item} className="col-span-2 row-span-2"><Card className="h-full flex items-center justify-center">{patients.length === 0
+            ? <Empty icon={<UserPlus size={24} />} title="Add your first patient" sub="Then start a session straight away, or book one for later." action={<Button variant="hero" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} />
+            : <Empty icon={<UserCheck size={24} />} title={todays.length ? 'Queue is clear' : 'Nothing booked today'} sub={todays.length ? 'Everyone booked for today has been seen.' : 'Walk-in? Open the patient and tap Start session now.'} action={<div className="flex gap-2 justify-center"><Button onClick={() => go('patients')}>Find patient</Button><Button variant="primary" onClick={() => setBook({})}>Book</Button></div>} />}</Card></motion.div>
         )}
         <Tile label={physio ? 'Sessions done' : 'Visits done'}>
           <div className="flex items-center justify-between">
@@ -82,7 +84,7 @@ export function Today() {
         </Tile>
         <Tile label="Collected today">
           <AnimatedNumber value={collected} format={(n) => rupees(Math.round(n))} className="text-[34px] font-bold leading-none tracking-[-0.04em]" />
-          <div className="mt-2 flex items-center justify-between text-[12px] text-ink-3"><span>Last 7 days</span><Sparkline data={[2400, 3100, 1800, 4200, 3600, 2900, collected || 400]} width={92} height={26} /></div>
+          <div className="mt-2 flex items-center justify-between text-[12px] text-ink-3"><span>Last 7 days</span><Sparkline data={mode === 'app' ? last7(invoices) : [2400, 3100, 1800, 4200, 3600, 2900, collected || 400]} width={92} height={26} /></div>
         </Tile>
         <Tile label="Waiting now">
           <AnimatedNumber value={waiting.length} className={clsx('text-[40px] font-bold leading-none tracking-[-0.04em]', waiting.length > 2 && 'text-warn-ink')} />
@@ -125,6 +127,9 @@ export function Today() {
               {endingPkgs.map((p) => <Attention key={p.id} icon={<Package size={17} />} title={`${p.name}: ${p.pkg!.total - p.pkg!.used} session${p.pkg!.total - p.pkg!.used > 1 ? 's' : ''} left`} sub="Offer to renew the package" onClick={() => go('patient', p.id)} />)}
               {dues.map((i) => <Attention key={i.id} tone="warn" icon={<Wallet size={17} />} title={`${pat(i.patientId).name} owes ${rupees(i.total)}`} sub={`From ${fmtDate(i.date)} · ${i.id}`} onClick={() => go('billing')} />)}
               {noShows.map((a) => <Attention key={a.id} tone="warn" icon={<AlertTriangle size={17} />} title={`${pat(a.patientId).name} missed ${fmtDate(a.date, { weekday: 'short' })}`} sub="Rebook and send a reminder" onClick={() => setBook({ patientId: a.patientId })} />)}
+              {endingPkgs.length + dues.length + noShows.length + patients.filter((p) => p.sessions.length && !appointments.some((a) => a.patientId === p.id && a.date >= TODAY)).length === 0 && (
+                <li className="px-2 py-3 text-[13.5px] text-ink-3">All clear. Nothing needs you right now.</li>
+              )}
               {patients.filter((p) => p.sessions.length && !appointments.some((a) => a.patientId === p.id && a.date >= TODAY)).slice(0, 2).map((p) => (
                 <Attention key={p.id} icon={<CalendarPlus size={17} />} title={`${p.name} has no next ${ct.visitWord}`} sub={`Last seen ${fmtDate(p.sessions[p.sessions.length - 1].date)}`} onClick={() => setBook({ patientId: p.id })} />
               ))}
@@ -134,6 +139,14 @@ export function Today() {
       </div>
     </motion.div>
   )
+}
+
+function last7(invoices: { date: string; total: number; status: string }[]) {
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - 6 + i)
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    return invoices.filter((x) => x.date === k && x.status === 'paid').reduce((a, b) => a + b.total, 0)
+  })
 }
 
 function Tile({ label, children }: { label: string; children: React.ReactNode }) {
