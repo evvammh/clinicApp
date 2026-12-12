@@ -19,12 +19,15 @@ export function trend(a?: number, b?: number) {
 }
 
 /** Open WhatsApp (app or web) with a message ready to send to this number. */
-export function openWhatsApp(phone: string, text: string) {
+export function whatsappUrl(phone: string, text: string) {
   let d = phone.replace(/\D/g, '')
   if (d.length === 10) d = '91' + d
   // no valid Indian mobile (e.g. a sample patient): let WhatsApp ask who to send it to
   const valid = /^91[6-9]\d{9}$/.test(d)
-  window.open(`https://wa.me/${valid ? d : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener')
+  return `https://wa.me/${valid ? d : ''}?text=${encodeURIComponent(text)}`
+}
+export function openWhatsApp(phone: string, text: string) {
+  window.open(whatsappUrl(phone, text), '_blank', 'noopener')
 }
 
 /** Doctors are always addressed with Dr. in front of their name. */

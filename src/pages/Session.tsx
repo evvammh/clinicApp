@@ -2,13 +2,14 @@ import clsx from 'clsx'
 import { AlertTriangle, ArrowLeft, Check, History, Mic, Plus, Printer, Send, Sparkles, Trash2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
-import { ExerciseGlyph } from '../components/Art'
+import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Modal, Ring, Segmented, Sparkline, Stepper, soft } from '../components/ui'
 import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MODALITIES, REGIONS, rupees, type Invoice, type Region } from '../lib/data'
 import { exById, useApp } from '../lib/store'
-import { openWhatsApp, reasonFor } from '../lib/util'
+import { sendPlan } from '../lib/plan'
+import { reasonFor } from '../lib/util'
 
 const NEXT = ['Tomorrow', 'In 2 days', 'In 3 days', 'Next week']
 const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
@@ -153,14 +154,14 @@ function PhysioSession() {
             <CardTitle sub={`${d.exercises.length} in the home programme`}
               right={<Segmented value={lib} onChange={setLib} options={[{ value: 'suggested', label: d.region }, { value: 'all', label: 'All' }]} />}>Exercises</CardTitle>
             <div className="-mx-5 sm:-mx-6 px-5 sm:px-6 flex gap-3 overflow-x-auto scroll-thin pb-3 snap-x">
-              {libList.map((e) => {
+              {libList.map((e, i) => {
                 const added = d.exercises.some((x) => x.id === e.id)
                 return (
                   <motion.button key={e.id} type="button" disabled={added} onClick={() => s.addExercise(e.id)} whileTap={{ scale: 0.95 }}
-                    className={clsx('snap-start flex-none w-[148px] text-left p-3 rounded-[18px] border transition-colors', added ? 'border-accent bg-accent/[.06]' : 'border-line bg-surface-2 hover:border-accent/60')}>
-                    <div className="flex items-center justify-between"><ExerciseGlyph region={e.region} size={40} />
-                      <span className={clsx('w-7 h-7 rounded-full flex items-center justify-center', added ? 'grad text-white' : 'bg-ink/[.06] text-ink-2')}>{added ? <Check size={15} /> : <Plus size={15} />}</span></div>
-                    <div className="text-[13.5px] font-semibold mt-3 leading-tight">{e.name}</div>
+                    className={clsx('relative snap-start flex-none w-[168px] text-left p-3 rounded-[18px] border transition-colors', added ? 'border-accent bg-accent/[.06]' : 'border-line bg-surface-2 hover:border-accent/60')}>
+                    <span className={clsx('absolute right-2.5 top-2.5 w-7 h-7 rounded-full flex items-center justify-center z-10', added ? 'grad text-white' : 'bg-surface text-ink-2 shadow-card')}>{added ? <Check size={15} /> : <Plus size={15} />}</span>
+                    <div className="rounded-[12px] bg-surface -mx-1 -mt-1"><ExerciseFigure id={e.id} size={150} offset={i * 0.17} /></div>
+                    <div className="text-[13.5px] font-semibold mt-2 leading-tight">{e.name}</div>
                     <div className="text-[11.5px] text-ink-3 mt-0.5">Level {e.level} · {e.sets}×{e.reps}</div>
                   </motion.button>
                 )
@@ -191,7 +192,7 @@ function PhysioSession() {
                     return (
                       <motion.li key={x.id} layout initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }} transition={soft}
                         className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-[18px] bg-surface-2 border border-line">
-                        <div className="flex items-center gap-3 flex-1 min-w-[200px]"><ExerciseGlyph region={e.region} />
+                        <div className="flex items-center gap-3 flex-1 min-w-[200px]"><span className="rounded-[12px] bg-surface flex-none"><ExerciseFigure id={e.id} size={78} /></span>
                           <div className="min-w-0"><div className="text-[14px] font-semibold">{e.name}</div><div className="text-[12px] text-ink-3 truncate">{e.cue}</div></div></div>
                         <div className="flex flex-wrap items-center gap-2">
                           <Stepper label="sets" value={x.sets} min={1} max={5} onChange={(v) => s.updateExercise(x.id, { sets: v })} unit="sets" w="w-[58px]" />
@@ -231,7 +232,7 @@ function PhysioSession() {
                 <PhonePreview name={p.name} clinic={s.clinic.name} exercises={d.exercises} next={hi ? NEXT_HI[d.next] : d.next} lang={s.lang} phone={s.clinic.phone} />
               </motion.div>
             ) : (
-              <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" aria-label="Preview of the printed sheet">
+              <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Preview of the printed sheet">
                 <div className="flex justify-between gap-3 pb-3 border-b-2 border-[rgb(var(--accent))]">
                   <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{CLINIC_TYPES.physio.quals} · Reg. {s.clinic.reg}</div></div>
                   <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}{s.clinic.phone ? <><br />{s.clinic.phone}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
@@ -243,7 +244,7 @@ function PhysioSession() {
                     const e = exById(x.id)
                     return (
                       <li key={x.id} className="flex gap-3 text-[13px] leading-snug">
-                        <ExerciseGlyph region={e.region} size={34} />
+                        <span className="flex flex-none -my-1"><ExerciseFigure id={e.id} frame="a" size={52} /><ExerciseFigure id={e.id} frame="b" size={52} /></span>
                         <div><div className="font-semibold">{i + 1}. {hi ? e.hi : e.name}</div><div>{x.sets} × {x.reps}{x.hold ? (hi ? `, ${x.hold} सेकंड रोकें` : `, hold ${x.hold}s`) : ''} · {hi ? FREQ_HI[x.freq] : x.freq.toLowerCase()}</div><div className="text-[#62706b] text-[12px]">{hi ? e.cueHi : e.cue}</div></div>
                       </li>
                     )
@@ -258,7 +259,7 @@ function PhysioSession() {
             <div className="flex flex-wrap gap-1.5">{NEXT.map((n) => <Chip key={n} on={d.next === n} onClick={() => s.updateDraft({ next: n })}>{n}</Chip>)}</div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => s.mode === 'app' ? openWhatsApp(p.phone, planText(p.name, s.clinic.name, s.clinic.phone, d.exercises, d.next, s.lang)) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
+            <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
             <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => window.print(), 450) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null}>
@@ -420,16 +421,3 @@ function ConsultSession() {
   )
 }
 
-/** The home programme as a WhatsApp message. */
-export function planText(name: string, clinic: string, phone: string, exercises: { id: string; sets: number; reps: number; hold?: number; freq: string }[], next: string, lang: 'en' | 'hi') {
-  const hi = lang === 'hi'
-  const lines = exercises.map((x, i) => {
-    const e = exById(x.id)
-    const freq = hi ? FREQ_HI[x.freq as keyof typeof FREQ_HI] : x.freq.toLowerCase()
-    const hold = x.hold ? (hi ? `, ${x.hold} सेकंड रोकें` : `, hold ${x.hold}s`) : ''
-    return `${i + 1}. *${hi ? e.hi : e.name}*: ${x.sets} × ${x.reps}${hold}, ${freq}\n   ${hi ? e.cueHi : e.cue}`
-  })
-  return hi
-    ? `नमस्ते ${name.split(' ')[0]}, ${clinic} से आपके घर के व्यायाम:\n\n${lines.join('\n')}\n\nअगला सेशन: ${NEXT_HI[next] ?? next}\nदर्द 5/10 से ज़्यादा हो तो व्यायाम रोकें और ${phone} पर फ़ोन करें।`
-    : `Hello ${name.split(' ')[0]}, your home exercises from ${clinic}:\n\n${lines.join('\n')}\n\nNext session: ${next.toLowerCase()}\nStop and call ${phone} if pain goes above 5/10.`
-}

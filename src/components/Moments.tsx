@@ -1,11 +1,10 @@
 import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone, Send } from 'lucide-react'
-import { planText } from '../pages/Session'
-import { openWhatsApp } from '../lib/util'
+import { sendPlan } from '../lib/plan'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
 import { EXERCISES, FREQ_HI, rupees, type PrescribedExercise } from '../lib/data'
 import { useApp } from '../lib/store'
-import { ExerciseGlyph } from './Art'
+import { ExerciseFigure } from './Figure'
 import { Button, Ring, soft } from './ui'
 
 /** What the patient receives: the home programme as a chat message on their phone. */
@@ -34,7 +33,7 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
                     const e = EXERCISES.find((k) => k.id === x.id)!
                     return (
                       <motion.li key={x.id} layout initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20, height: 0 }} transition={soft} className="flex gap-2 items-center">
-                        <ExerciseGlyph region={e.region} size={28} />
+                        <span className="rounded-[8px] bg-white/90 flex-none" style={{ ['--ink' as string]: '14 24 21' }}><ExerciseFigure id={e.id} size={46} /></span>
                         <span className="text-[12px] leading-tight"><b>{hi ? e.hi : e.name}</b><br />{x.sets} × {x.reps}{x.hold ? (hi ? `, ${x.hold} से.` : `, ${x.hold}s hold`) : ''} · {hi ? FREQ_HI[x.freq] : x.freq.toLowerCase()}</span>
                       </motion.li>
                     )
@@ -45,6 +44,7 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
             </div>
             <div className="text-[12.5px] mt-2 px-1 leading-snug">
               {hi ? `अगला सेशन: ${next}. दर्द 5/10 से ज़्यादा हो तो व्यायाम रोकें और ${phone} पर फ़ोन करें।` : `Next session: ${next.toLowerCase()}. Stop and call ${phone} if pain goes above 5/10.`}
+              <span className="block mt-1.5 text-[#027eb5] dark:text-[#53bdeb] underline underline-offset-2">{hi ? '▶ व्यायाम चलते हुए चित्रों के साथ देखें' : '▶ Watch your exercises (animated)'}</span>
             </div>
             <div className="flex justify-end items-center gap-1 text-[10px] text-[#667781] dark:text-[#8696a0] mt-0.5">{time}<CheckCheck size={14} className="text-[#53bdeb]" /></div>
           </motion.div>
@@ -56,7 +56,7 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
 
 /** Full-screen moment after a session is recorded. */
 export function Celebration() {
-  const { celebration: c, closeCelebration, appointments, patients, mode, clinic, lang } = useApp()
+  const { celebration: c, closeCelebration, appointments, patients, mode } = useApp()
   const next = useMemo(() => {
     const a = appointments.filter((x) => x.status === 'arrived').sort((x, y) => x.time.localeCompare(y.time))[0]
     return a ? patients.find((p) => p.id === a.patientId) : undefined
@@ -98,7 +98,7 @@ export function Celebration() {
               {mode === 'app' && c.physio && (() => {
                 const p = patients.find((x) => x.id === c.patientId)
                 return p && p.current.length > 0 ? (
-                  <Button variant="secondary" onClick={() => openWhatsApp(p.phone, planText(p.name, clinic.name, clinic.phone, p.current, c.next, lang))}><Send size={16} />Send exercise plan on WhatsApp</Button>
+                  <Button variant="secondary" onClick={() => void sendPlan(p, p.current, c.next)}><Send size={16} />Send exercise plan on WhatsApp</Button>
                 ) : null
               })()}
               <div className="flex flex-wrap gap-2">

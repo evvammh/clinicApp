@@ -7,6 +7,10 @@ import { useApp, VIEWS, type View } from './lib/store'
 import { Billing } from './pages/Billing'
 import { Calendar } from './pages/Calendar'
 import { Login, SetPassword, Splash } from './pages/Login'
+import { FigureSheet } from './pages/FigureSheet'
+import { PatientPlan } from './pages/PatientPlan'
+
+const planToken = new URLSearchParams(location.search).get('plan')
 import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
@@ -20,7 +24,7 @@ export default function App() {
   const mode = useApp((s) => s.mode)
   const boot = useApp((s) => s.boot)
 
-  useEffect(() => { void boot() }, [boot])
+  useEffect(() => { if (!planToken) void boot() }, [boot])
 
   useEffect(() => {
     const onHash = () => {
@@ -31,6 +35,8 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [go, onboarded])
 
+  if (planToken) return <PatientPlan token={planToken} />
+  if (location.search.includes('figures')) return <FigureSheet />
   if (mode === 'loading') return <Splash />
   if (mode === 'login') return <Login />
   if (mode === 'password') return <SetPassword />

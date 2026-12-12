@@ -19,7 +19,7 @@ It prints SQL (run it in Cloudflare: Storage & Databases → D1 → sahaj-db →
 
 ## Database changes
 
-Schema lives in `migrations/`. Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
+Schema lives in `migrations/` (0001 base tables, 0002 patient plan links). Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
 
 ## Run it
 
@@ -49,6 +49,9 @@ Needs Node 20 or later.
 | `src/lib/api.ts` | API client; decides between live and demo mode |
 | `worker/index.ts` | The API: login, sessions, clinic records, audit log |
 | `src/pages/Login.tsx` | Sign-in and first-login password screens |
+| `src/components/Figure.tsx` | Animated exercise figures: start and end pose for every exercise |
+| `src/pages/PatientPlan.tsx` | The patient's personal exercise page (`/?plan=<token>`), opened from WhatsApp |
+| `src/lib/plan.ts` | WhatsApp message and personal link for an exercise plan |
 | `src/components/ui.tsx` | Design system: Button, Chip, Card, Stepper, Switch, Modal, Segmented, and others |
 | `src/components/Art.tsx` | Drawn illustrations, clinic-type icons and the clickable body map |
 | `src/components/Shell.tsx` | Sidebar, mobile bottom bar, top bar (search, sync status, AI switch), toasts |

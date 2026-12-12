@@ -44,6 +44,14 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (p === '/api/login' && m === 'POST') return login(req, env)
   if (p === '/api/logout' && m === 'POST') return logout(req, env)
 
+  // Public: a patient's own exercise plan, opened from the WhatsApp link
+  const pub = p.match(/^\/api\/p\/([A-Za-z0-9_-]{16,40})$/)
+  if (pub && m === 'GET') {
+    const r = await env.DB.prepare('SELECT data, updated_at FROM shares WHERE token = ?').bind(pub[1]).first<{ data: string; updated_at: string }>()
+    if (!r) return json({ error: 'This link is no longer active. Please ask your clinic for a new one.' }, 404)
+    return json({ ...JSON.parse(r.data), updatedAt: r.updated_at })
+  }
+
   const s = await currentSession(req, env)
   if (!s) return json({ error: 'Please sign in.' }, 401)
 
@@ -60,6 +68,26 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     for (const r of rows.results) out[r.kind]?.push(JSON.parse(r.data))
     await audit(env, s, 'read', 'all', null)
     return json(out)
+  }
+
+  if (p === '/api/share' && m === 'POST') {
+    const body = await readJson(req)
+    const patientId = String(body?.patientId ?? '').slice(0, 80)
+    const plan = body?.plan
+    if (!patientId || typeof plan !== 'object' || !plan) return json({ error: 'Missing plan.' }, 400)
+    const data = JSON.stringify({
+      first: String(plan.first ?? '').slice(0, 40), clinic: String(plan.clinic ?? '').slice(0, 120), phone: String(plan.phone ?? '').slice(0, 30),
+      doctor: String(plan.doctor ?? '').slice(0, 80), next: String(plan.next ?? '').slice(0, 40), lang: plan.lang === 'hi' ? 'hi' : 'en',
+      exercises: Array.isArray(plan.exercises) ? plan.exercises.slice(0, 20).map((x: any) => ({ id: String(x.id).slice(0, 40), sets: +x.sets || 1, reps: +x.reps || 1, hold: x.hold ? +x.hold : undefined, freq: String(x.freq ?? '').slice(0, 30) })) : [],
+    })
+    const existing = await env.DB.prepare('SELECT token FROM shares WHERE clinic_id = ? AND patient_id = ?').bind(s.clinicId, patientId).first<{ token: string }>()
+    const token = existing?.token ?? b64url(crypto.getRandomValues(new Uint8Array(18)))
+    await env.DB.prepare(
+      `INSERT INTO shares (token, clinic_id, patient_id, data, updated_at) VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT (clinic_id, patient_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+    ).bind(token, s.clinicId, patientId, data).run()
+    await audit(env, s, 'share', 'patient', patientId)
+    return json({ token })
   }
 
   if (p === '/api/clinic' && m === 'PUT') {
