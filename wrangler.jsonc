@@ -11,6 +11,11 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Daily at 12:30 UTC = 18:00 IST: WhatsApp reminders for tomorrow's appointments
+  "triggers": { "crons": ["30 12 * * *"] },
+  "kv_namespaces": [
+    { "binding": "FILES", "id": "c4238887fe6241b3a64a084a3f9b6b22" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

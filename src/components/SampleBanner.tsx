@@ -6,10 +6,10 @@ import { Button, Modal } from './ui'
 
 /** Shown while sample patients exist; removes all of them after a confirmation. */
 export function SampleBanner() {
-  const { patients, removeSample, mode } = useApp()
+  const { patients, removeSample, mode, user } = useApp()
   const [ask, setAsk] = useState(false)
   const n = patients.filter((p) => isSample(p.id)).length
-  if (mode !== 'app' || n === 0) return null
+  if (mode !== 'app' || n === 0 || user?.role !== 'owner') return null
   return (
     <>
       <div className="flex flex-wrap items-center gap-3 rounded-[18px] border border-dashed border-accent/50 bg-accent/[.05] px-4 py-3">

@@ -9,6 +9,20 @@ A clinic management app for physiotherapy clinics in India.
 
 Cloudflare Workers Builds deploys every push to `main` (`npm run build`, then `npx wrangler deploy`). `wrangler.jsonc` binds the D1 database `sahaj-db` as `DB` and serves `/api/*` from `worker/index.ts`.
 
+## Roles
+
+| Role | Can |
+| --- | --- |
+| Owner | Everything, including settings, team and reports |
+| Physiotherapist | Patients, sessions, exercise plans, bookings, bills, files |
+| Front desk | Patients, bookings, reminders, bills, files. No session notes, settings, team or reports |
+
+The server enforces these; the app only hides what a role cannot use.
+
+## WhatsApp reminders
+
+See [docs/whatsapp-reminders.md](docs/whatsapp-reminders.md). Without the WhatsApp secrets, reminders are sent by hand from the Today screen.
+
 ## Adding a clinic login
 
 ```bash
@@ -19,7 +33,7 @@ It prints SQL (run it in Cloudflare: Storage & Databases → D1 → sahaj-db →
 
 ## Database changes
 
-Schema lives in `migrations/` (0001 base tables, 0002 patient plan links). Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
+Schema lives in `migrations/` (0001 base tables, 0002 patient plan links, 0003 staff switch-off, reminders, job runs). Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
 
 ## Run it
 
@@ -52,6 +66,11 @@ Needs Node 20 or later.
 | `src/components/Figure.tsx` | Animated exercise figures: start and end pose for every exercise |
 | `src/pages/PatientPlan.tsx` | The patient's personal exercise page (`/?plan=<token>`), opened from WhatsApp |
 | `src/lib/plan.ts` | WhatsApp message and personal link for an exercise plan |
+| `src/pages/Reports.tsx` | Owner-only reports: income, payment methods, packages, dues, busiest times |
+| `src/components/Team.tsx` | Team (add staff, roles, switch off, reset password) and Your account |
+| `src/components/PatientFiles.tsx` | X-rays, reports and photos per patient |
+| `src/components/Reminders.tsx` | Tomorrow's reminders on Today, and reminder settings |
+| `worker/files.ts`, `worker/reminders.ts` | File storage (Workers KV) and the daily WhatsApp reminder job |
 | `src/components/ui.tsx` | Design system: Button, Chip, Card, Stepper, Switch, Modal, Segmented, and others |
 | `src/components/Art.tsx` | Drawn illustrations, clinic-type icons and the clickable body map |
 | `src/components/Shell.tsx` | Sidebar, mobile bottom bar, top bar (search, sync status, AI switch), toasts |

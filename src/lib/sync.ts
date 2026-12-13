@@ -80,11 +80,11 @@ export function startSync(userId: string) {
     if (s.patients !== prev.patients) diffPatients(prev.patients, s.patients)
     if (s.appointments !== prev.appointments) diff<Appointment>(prev.appointments, s.appointments, 'appointment')
     if (s.invoices !== prev.invoices) diff<Invoice>(prev.invoices, s.invoices, 'invoice')
-    if (s.clinic !== prev.clinic || s.aiPlugins !== prev.aiPlugins || s.ai !== prev.ai || s.packages !== prev.packages || s.fee !== prev.fee) {
+    if (s.user?.role === 'owner' && (s.clinic !== prev.clinic || s.aiPlugins !== prev.aiPlugins || s.ai !== prev.ai || s.packages !== prev.packages || s.fee !== prev.fee)) {
       if (clinicTimer) clearTimeout(clinicTimer)
       clinicTimer = setTimeout(() => {
         const c = useApp.getState()
-        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
       }, 700)
     }
     prev = s

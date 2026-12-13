@@ -5,6 +5,7 @@ import { BookDialog, CommandPalette, NewPatientDialog } from './components/Dialo
 import { Shell } from './components/Shell'
 import { useApp, VIEWS, type View } from './lib/store'
 import { Billing } from './pages/Billing'
+import { Reports } from './pages/Reports'
 import { Calendar } from './pages/Calendar'
 import { Login, SetPassword, Splash } from './pages/Login'
 import { FigureSheet } from './pages/FigureSheet'
@@ -53,6 +54,7 @@ export default function App() {
           {view === 'patient' && <PatientProfile />}
           {view === 'calendar' && <Calendar />}
           {view === 'billing' && <Billing />}
+          {view === 'reports' && <Reports />}
           {view === 'settings' && <Settings />}
         </motion.div>
         </AnimatePresence>

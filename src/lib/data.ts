@@ -275,7 +275,7 @@ export const PATIENTS: Patient[] = [
 // ---------- Appointments ----------
 
 export type ApptStatus = 'booked' | 'arrived' | 'in-session' | 'done' | 'no-show'
-export interface Appointment { id: string; patientId: string; date: string; time: string; mins: number; kind: 'Session' | 'Assessment' | 'Review'; status: ApptStatus; token?: string; room?: string }
+export interface Appointment { id: string; patientId: string; date: string; time: string; mins: number; kind: 'Session' | 'Assessment' | 'Review'; status: ApptStatus; token?: string; room?: string; reminded?: string }
 
 const slots: [number, string, string, Appointment['kind'], ApptStatus, number][] = [
   // dayOffset, time, patient, kind, status, mins

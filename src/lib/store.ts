@@ -8,8 +8,12 @@ import {
   type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
 } from './data'
 
-export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'settings'
-export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'settings']
+export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'reports' | 'settings'
+export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'reports', 'settings']
+
+export type Role = 'owner' | 'physio' | 'desk'
+export interface FileMeta { id: string; patientId: string; name: string; type: string; size: number; at: string; by: string }
+export interface ReminderRow { appointment_id: string; status: string; sent_at: string }
 
 export interface Draft {
   apptId: string
@@ -36,9 +40,15 @@ export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
-interface Clinic { type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
+interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
+  files: FileMeta[]
+  reminders: Record<string, ReminderRow>
+  whatsapp: boolean
+  addFile: (f: FileMeta) => void
+  removeFile: (id: string) => void
+  markReminded: (apptId: string) => void
   mode: Mode
   user: Me['user'] | null
   sync: SyncInfo
@@ -157,6 +167,12 @@ function assemble(data: { patient: Patient[]; session: (SessionRecord & { patien
 
 export const useApp = create<State>((set, get) => ({
   mode: 'loading',
+  files: [],
+  reminders: {},
+  whatsapp: false,
+  addFile: (f) => set({ files: [f, ...get().files] }),
+  removeFile: (id) => set({ files: get().files.filter((f) => f.id !== id) }),
+  markReminded: (apptId) => set({ appointments: get().appointments.map((a) => (a.id === apptId ? { ...a, reminded: new Date().toISOString() } : a)) }),
   user: null,
   sync: { state: 'synced', queued: 0 },
   packages: PACKAGES,
@@ -345,7 +361,7 @@ export const useApp = create<State>((set, get) => ({
     const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
-      modalities: d.modalities, exercises: d.exercises, note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.clinic.doctor,
+      modalities: d.modalities, exercises: d.exercises, note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
     }
     set({
       patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: physio ? [...x.sessions, rec] : x.sessions, current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
@@ -386,19 +402,21 @@ async function enterApp(me: Me) {
   const set = useApp.setState
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
-  const data = await api<Parameters<typeof assemble>[0]>('data')
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
+  const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
   const a = assemble(data)
   applyTheme('physio')
   set({
     user: me.user,
-    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false },
+    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,
     packages: d.packages?.length ? d.packages : PACKAGES,
     fee: d.fee ?? CLINIC_TYPES.physio.fee,
     patients: a.patients, appointments: a.appointments, invoices: a.invoices,
+    whatsapp: !!me.whatsapp,
+    files: data.file ?? [], reminders: Object.fromEntries((data.reminders ?? []).map((r) => [r.appointment_id, r])),
     patientId: (a.patients.find((p) => p.id === 'sample_meena') ?? a.patients[0])?.id ?? null, draft: null, offline: false,
   })
   startSync(me.user.id)
@@ -406,7 +424,7 @@ async function enterApp(me: Me) {
   set({ mode: 'app', view: v && v !== 'onboarding' && v !== 'session' ? v : 'today' })
   // First sign-in to an empty clinic: add sample patients. This runs after saving is switched on,
   // so they are stored like real records, and they can be removed in one tap.
-  if (!d.seeded && data.patient.length === 0 && data.appointment.length === 0) {
+  if (me.user.role === 'owner' && !d.seeded && data.patient.length === 0 && data.appointment.length === 0) {
     const s = useApp.getState()
     const sample = buildSample(s.clinic.doctor, s.clinic.referrers?.[0])
     set({ ...sample, patientId: sample.patients[0].id, clinic: { ...s.clinic, seeded: true } })
@@ -421,3 +439,9 @@ applyTheme(startClinic.type)
 applyMode(readTheme())
 
 export const exById = (id: string) => EXERCISES.find((e) => e.id === id)!
+
+/** What the signed-in person may do. Demo mode acts as the owner. */
+export function useRole() {
+  const role = useApp((s) => (s.mode === 'app' ? (s.user?.role as Role) ?? 'owner' : 'owner'))
+  return { role, owner: role === 'owner', clinical: role === 'owner' || role === 'physio', desk: role === 'desk' }
+}

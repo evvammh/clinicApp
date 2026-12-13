@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
+import { createPortal } from 'react-dom'
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 export const spring = { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 } as const
@@ -157,7 +158,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.() }
   }, [open, onClose])
-  return (
+  // Rendered on <body> so a transformed page wrapper can never trap or clip it
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6">
@@ -174,7 +176,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 

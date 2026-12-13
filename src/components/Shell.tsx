@@ -1,9 +1,9 @@
 import clsx from 'clsx'
-import { CalendarDays, CheckCircle2, Cloud, CloudOff, IndianRupee, LayoutGrid, LogOut, Moon, RefreshCw, Search, Settings, Sparkles, Sun, Users } from 'lucide-react'
+import { BarChart3, CalendarDays, CheckCircle2, Cloud, CloudOff, IndianRupee, LayoutGrid, LogOut, Moon, RefreshCw, Search, Settings, Sparkles, Sun, Users } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CLINIC_TYPES } from '../lib/data'
-import { useApp, type View } from '../lib/store'
+import { useApp, useRole, type View } from '../lib/store'
 import { Logo, TypeIcon } from './Art'
 import { Avatar, Ring, spring } from './ui'
 
@@ -12,8 +12,16 @@ const NAV: { view: View; label: string; icon: typeof LayoutGrid }[] = [
   { view: 'calendar', label: 'Calendar', icon: CalendarDays },
   { view: 'patients', label: 'Patients', icon: Users },
   { view: 'billing', label: 'Billing', icon: IndianRupee },
+  { view: 'reports', label: 'Reports', icon: BarChart3 },
   { view: 'settings', label: 'Settings', icon: Settings },
 ]
+
+export const ROLE_LABEL: Record<string, string> = { owner: 'Owner · Physio', physio: 'Physiotherapist', desk: 'Front desk' }
+
+function useNav() {
+  const { owner } = useRole()
+  return NAV.filter((n) => n.view !== 'reports' || owner)
+}
 
 export function Aurora() {
   return <div className="aurora" aria-hidden="true"><i /><i /><i /></div>
@@ -35,6 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [setPalette])
 
   const navActive = (v: View) => view === v || (v === 'patients' && view === 'patient') || (v === 'today' && view === 'session')
+  const nav = useNav()
 
   return (
     <div className="min-h-full flex relative grain">
@@ -49,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <nav className="px-3 pt-1 flex flex-col gap-1" aria-label="Main">
-            {NAV.map(({ view: v, label, icon: Icon }) => (
+            {nav.map(({ view: v, label, icon: Icon }) => (
               <button key={v} type="button" onClick={() => go(v)} aria-current={navActive(v) ? 'page' : undefined}
                 className={clsx('relative flex items-center gap-3 h-12 px-4 rounded-[15px] text-[14.5px] font-medium transition-colors', navActive(v) ? 'text-white' : 'text-ink-2 hover:bg-ink/[.05]')}>
                 {navActive(v) && <motion.span layoutId="nav-pill" transition={spring} className="absolute inset-0 rounded-[15px] grad shadow-glow" />}
@@ -88,10 +97,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-2 pb-32 lg:pb-12 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
-      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 glass border border-line/80 rounded-[24px] shadow-pop grid grid-cols-5 p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]" aria-label="Main">
-        {NAV.map(({ view: v, label, icon: Icon }) => (
+      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 glass border border-line/80 rounded-[24px] shadow-pop flex p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]" aria-label="Main">
+        {nav.map(({ view: v, label, icon: Icon }) => (
           <button key={v} type="button" onClick={() => go(v)} aria-current={navActive(v) ? 'page' : undefined}
-            className={clsx('relative flex flex-col items-center justify-center gap-0.5 h-14 rounded-[18px] text-[10.5px] font-semibold', navActive(v) ? 'text-white' : 'text-ink-3')}>
+            className={clsx('relative flex-1 flex flex-col items-center justify-center gap-0.5 h-14 rounded-[18px] text-[10.5px] font-semibold', navActive(v) ? 'text-white' : 'text-ink-3')}>
             {navActive(v) && <motion.span layoutId="nav-pill-m" transition={spring} className="absolute inset-0 rounded-[18px] grad" />}
             <Icon size={20} className="relative" /><span className="relative">{label}</span>
           </button>
@@ -103,7 +112,9 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function TopBar() {
-  const { clinic, ai, toggleAi, offline, toggleOffline, pendingSync, setPalette, go, theme, setTheme, mode, sync } = useApp()
+  const { clinic, ai, toggleAi, offline, toggleOffline, pendingSync, setPalette, go, theme, setTheme, mode, sync, user } = useApp()
+  const { role } = useRole()
+  const who = mode === 'app' && user && role !== 'owner' ? user.name : clinic.doctor
   const ct = CLINIC_TYPES[clinic.type]
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
@@ -152,8 +163,8 @@ function TopBar() {
           </button>
         </div>
         <button type="button" onClick={() => go('settings')} className="flex items-center gap-2 h-12 pl-1 pr-1 xl:pr-3 rounded-full hover:bg-ink/[.04]">
-          <Ring value={1} size={40} stroke={2.5}><Avatar name={clinic.doctor} size={32} /></Ring>
-          <span className="hidden xl:block text-[13px] font-semibold leading-tight text-left">{clinic.doctor}<br /><span className="font-normal text-ink-3 text-[11.5px]">{ct.short}</span></span>
+          <Ring value={1} size={40} stroke={2.5}><Avatar name={who} size={32} /></Ring>
+          <span className="hidden xl:block text-[13px] font-semibold leading-tight text-left">{who}<br /><span className="font-normal text-ink-3 text-[11.5px]">{mode === 'app' ? ROLE_LABEL[role] : ct.short}</span></span>
         </button>
       </div>
       {!ct.ready && mode === 'demo' && (

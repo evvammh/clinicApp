@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Empty, Ring, Sparkline, soft } from '../components/ui'
 import { CLINIC_TYPES, TODAY, fmtDate, rupees, type Appointment } from '../lib/data'
-import { useApp } from '../lib/store'
+import { useApp, useRole } from '../lib/store'
+import { TomorrowReminders } from '../components/Reminders'
 import { SampleBanner } from '../components/SampleBanner'
 import { greeting, reasonFor } from '../lib/util'
 
@@ -15,6 +16,7 @@ export function Today() {
   const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, draft, mode } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const physio = clinic.type === 'physio'
+  const { desk } = useRole()
   const todays = appointments.filter((a) => a.date === TODAY).sort((a, b) => a.time.localeCompare(b.time))
   const pat = (id: string) => patients.find((p) => p.id === id)!
   const inSession = todays.find((a) => a.status === 'in-session')
@@ -25,6 +27,8 @@ export function Today() {
   const dues = invoices.filter((i) => i.status === 'due')
   const endingPkgs = patients.filter((p) => p.pkg && p.pkg.total - p.pkg.used <= 2 && p.pkg.used < p.pkg.total)
   const noShows = appointments.filter((a) => a.status === 'no-show')
+  const { user } = useApp()
+  const staffName = mode === 'app' && user && user.role !== 'owner' ? user.name.split(' ')[0] : null
   const firstName = clinic.doctor.replace(/^Dr\.\s*/, '').split(' ')[0]
   const hero = inSession ?? waiting[0] ?? upcoming[0]
   const heroP = hero ? pat(hero.patientId) : null
@@ -35,7 +39,7 @@ export function Today() {
       <motion.div variants={item} className="flex flex-wrap items-end justify-between gap-4 pt-2">
         <div>
           <p className="text-[14px] text-ink-3 font-medium">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="text-[34px] sm:text-[44px] font-bold tracking-[-0.045em] leading-[1.02] mt-1">{greeting()}, <span className="grad-text">Dr. {firstName}</span></h1>
+          <h1 className="text-[34px] sm:text-[44px] font-bold tracking-[-0.045em] leading-[1.02] mt-1">{greeting()}, <span className="grad-text">{staffName ?? `Dr. ${firstName}`}</span></h1>
           <p className="text-[15px] text-ink-3 mt-2">{waiting.length ? `${waiting.length} waiting in the lobby` : 'Nobody waiting right now'}{upcoming[0] ? ` · next booking ${upcoming[0].time}` : ''}</p>
         </div>
         <div className="flex gap-2">
@@ -64,14 +68,18 @@ export function Today() {
               </div>
             </div>
             <div className="relative mt-auto pt-6 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 text-[13px] font-semibold"><Clock size={14} />{hero.time} · {hero.token}</span>
+              <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 text-[13px] font-semibold"><Clock size={14} />{hero.time}{hero.token ? ` · ${hero.token}` : ''}</span>
               {physio && heroP.pkg && <span className="inline-flex items-center h-9 px-3 rounded-full bg-white/15 text-[13px] font-semibold">Session {heroP.pkg.used + 1} of {heroP.pkg.total}</span>}
               {heroP.precaution && <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 text-[13px] font-semibold"><AlertTriangle size={14} />Precaution</span>}
+              {desk && hero.status !== 'booked' ? (
+                <span className="ml-auto inline-flex items-center gap-2 h-12 px-5 rounded-[15px] bg-white/20 font-semibold text-[15px]">{hero.status === 'in-session' ? 'With the physio' : 'Waiting for the physio'}</span>
+              ) : (
               <button type="button"
                 onClick={() => hero.status === 'in-session' ? go('session') : hero.status === 'arrived' ? startSession(hero.id) : markArrived(hero.id)}
                 className="ml-auto inline-flex items-center gap-2 h-12 px-5 rounded-[15px] bg-white text-[#0e1815] font-semibold text-[15px] shadow-pop hover:scale-[1.02] active:scale-[.98] transition-transform">
                 {hero.status === 'in-session' && draft ? 'Continue' : hero.status === 'arrived' ? <><Play size={16} />Start {ct.visitWord}</> : <><UserCheck size={16} />Mark arrived</>}<ArrowRight size={16} />
               </button>
+              )}
             </div>
           </motion.div>
         ) : (
@@ -108,7 +116,7 @@ export function Today() {
             <ul className="px-3 pb-3 flex flex-col gap-1">
               <AnimatePresence initial={false}>
                 {[...waiting, ...upcoming].map((a) => (
-                  <QueueRow key={a.id} a={a} highlight={a.id === hero?.id} onStart={() => startSession(a.id)} onArrive={() => markArrived(a.id)} onOpen={() => go('patient', a.patientId)} />
+                  <QueueRow key={a.id} a={a} highlight={a.id === hero?.id} onStart={desk ? undefined : () => startSession(a.id)} onArrive={() => markArrived(a.id)} onOpen={() => go('patient', a.patientId)} />
                 ))}
               </AnimatePresence>
             </ul>
@@ -124,6 +132,7 @@ export function Today() {
         </motion.div>
 
         <motion.div variants={item} className="flex flex-col gap-6">
+          {mode === 'app' && <TomorrowReminders />}
           <Card>
             <CardTitle sub="One tap each">Needs attention</CardTitle>
             <ul className="flex flex-col gap-1 -mx-2">

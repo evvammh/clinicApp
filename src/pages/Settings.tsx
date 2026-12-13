@@ -4,10 +4,12 @@ import { useState } from 'react'
 import { TypeIcon } from '../components/Art'
 import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Segmented, Switch } from '../components/ui'
 import { CLINIC_TYPES, STAFF, TYPE_ORDER, rupees, uidLite, type Pkg } from '../lib/data'
-import { useApp } from '../lib/store'
+import { useApp, useRole } from '../lib/store'
+import { AccountSettings, TeamSettings } from '../components/Team'
+import { ReminderSettings } from '../components/Reminders'
 import { withDr } from '../lib/util'
 
-const SECTIONS = [['clinic', 'Clinic'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['ai', 'AI plugins'], ['privacy', 'Privacy and data']] as const
+const SECTIONS = [['clinic', 'Clinic'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
 
 export function Settings() {
   const { clinic, setClinic, setType, aiPlugins, setPlugin, ai, toggleAi, toast, mode, packages: pkgs, setPackages, fee, setFee, signOut, user } = useApp()
@@ -16,13 +18,22 @@ export function Settings() {
   const [hours, setHours] = useState(DAYS.map((d, i) => ({ d, on: i < 6, a: '09:00', b: '13:00', c: '16:00', e: '20:00' })))
   const ct = CLINIC_TYPES[clinic.type]
   const jump = (id: string) => document.getElementById('set-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const { owner } = useRole()
+
+  // Staff see only their own account
+  if (real && !owner) return (
+    <div className="flex flex-col gap-5 max-w-[860px]">
+      <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Settings</h1><p className="text-[13.5px] text-ink-3 mt-2">Clinic settings are managed by {clinic.doctor}.</p></div>
+      <AccountSettings />
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-5">
       <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Settings</h1><p className="text-[13.5px] text-ink-3">Changes save as you go</p></div>
       <div className="grid lg:grid-cols-[200px_minmax(0,1fr)] gap-6 items-start">
         <nav className="lg:sticky lg:top-24 flex lg:flex-col gap-1 overflow-x-auto scroll-thin -mx-1 px-1" aria-label="Settings sections">
-          {SECTIONS.map(([id, l]) => <button key={id} type="button" onClick={() => jump(id)} className="h-10 px-3 rounded-[10px] text-[14px] font-medium text-ink-2 hover:bg-ink/[.04] text-left whitespace-nowrap">{l}</button>)}
+          {SECTIONS.filter(([id]) => real || (id !== 'reminders' && id !== 'account')).map(([id, l]) => <button key={id} type="button" onClick={() => jump(id)} className="h-10 px-3 rounded-[10px] text-[14px] font-medium text-ink-2 hover:bg-ink/[.04] text-left whitespace-nowrap">{l}</button>)}
         </nav>
         <div className="flex flex-col gap-5 max-w-[860px]">
           <Card><div id="set-clinic" className="scroll-mt-24" />
@@ -91,10 +102,11 @@ export function Settings() {
             </ul>
           </Card>
 
+          {real ? <TeamSettings /> : (
           <Card><div id="set-team" className="scroll-mt-24" />
             <CardTitle sub="Each person sees only what their role needs" right={<Button size="sm" onClick={() => toast(real ? 'Ask your Sahaj contact to add a colleague for now' : 'Invite sent on WhatsApp')}><Plus size={15} />Invite</Button>}>Team</CardTitle>
             <ul className="flex flex-col divide-y divide-line">
-              {(real && user ? [{ name: clinic.doctor, role: 'Physiotherapist · Owner', initials: '', on: true }] : STAFF).map((s, i) => (
+              {STAFF.map((s, i) => (
                 <li key={s.name} className="flex items-center gap-3 py-3"><Avatar name={i === 0 ? clinic.doctor : s.name} size={38} />
                   <div className="flex-1"><div className="text-[14px] font-semibold">{i === 0 ? clinic.doctor : s.name}</div><div className="text-[12.5px] text-ink-3">{s.role}</div></div>
                   {i === 0 ? <Badge tone="accent">Owner</Badge> : <Badge>Active</Badge>}
@@ -102,6 +114,8 @@ export function Settings() {
               ))}
             </ul>
           </Card>
+          )}
+          {real && <ReminderSettings />}
 
           <Card><div id="set-ai" className="scroll-mt-24" />
             <CardTitle sub="Off means off: no data goes to any AI service" right={<Switch on={ai} onChange={toggleAi} label="AI plugins" />}>AI plugins</CardTitle>
@@ -118,6 +132,8 @@ export function Settings() {
             </ul>
             <p className="text-[12.5px] text-ink-3 mt-3">AI add-on: ₹499 per doctor a month. Billed separately; turn it off any time.</p>
           </Card>
+
+          {real && <AccountSettings />}
 
           <Card><div id="set-privacy" className="scroll-mt-24" />
             <CardTitle>Privacy and data</CardTitle>

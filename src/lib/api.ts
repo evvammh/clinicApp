@@ -22,6 +22,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export interface Me {
   user: { id: string; email: string; name: string; role: string; mustChange: boolean }
   clinic: { id: string; name: string; type: string; data: Record<string, unknown> } | null
+  whatsapp?: boolean
 }
 
 /** 'app' when signed in, 'login' when the API is there but nobody is signed in, 'demo' when there is no API (the hosted preview). */

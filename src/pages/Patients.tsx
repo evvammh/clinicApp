@@ -1,13 +1,14 @@
 import clsx from 'clsx'
-import { ArrowLeft, CalendarPlus, FileText, ImagePlus, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
+import { PatientFiles } from '../components/PatientFiles'
 import { SampleBanner } from '../components/SampleBanner'
 import { openWhatsApp } from '../lib/util'
 import { ExerciseFigure } from '../components/Figure'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
 import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient } from '../lib/data'
-import { exById, useApp } from '../lib/store'
+import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
 type Filter = 'all' | 'package' | 'due' | 'new'
@@ -82,8 +83,11 @@ export function PatientProfile() {
   const { patients, patientId, go, setBook, appointments, invoices, clinic, ai, aiPlugins, toast, startSession, packages, mode, startWalkIn, setNewPatient } = useApp()
   const p = patients.find((x) => x.id === patientId) ?? patients[0]
   const [tab, setTab] = useState<'progress' | 'sessions' | 'billing' | 'files'>('progress')
+  const { clinical } = useRole()
+  const myFiles = useApp((s) => s.files.filter((f) => f.patientId === patientId).length)
   if (!p) return <Card><Empty icon={<Users size={22} />} title="No patients yet" sub="Add your first patient to start." action={<Button variant="primary" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} /></Card>
   const physio = clinic.type === 'physio'
+  const showClinical = physio && clinical
   const ct = CLINIC_TYPES[clinic.type]
   const reg = REGIONS[p.region]
   const first = p.sessions[0]; const last = p.sessions[p.sessions.length - 1]
@@ -115,7 +119,7 @@ export function PatientProfile() {
         </div>
       </div>
 
-      {physio && (
+      {showClinical && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Kpi label="Pain" value={last ? `${last.pain}/10` : '—'} delta={first && last && p.sessions.length > 1 ? `from ${first.pain} at start` : 'not measured yet'} good={!!(first && last && last.pain < first.pain)} />
           <Kpi label={reg.rom} value={last ? `${last.rom}°` : '—'} delta={first && last && p.sessions.length > 1 ? `+${last.rom - first.rom}° · normal ${reg.normal}°` : `normal ${reg.normal}°`} good={!!(first && last && last.rom > first.rom)} />
@@ -130,7 +134,7 @@ export function PatientProfile() {
       {p.precaution && <div className="px-4 py-2.5 rounded-[16px] bg-warn-bg text-warn-ink text-[13.5px] font-medium">{p.precaution}</div>}
 
       <div className="flex gap-1 border-b border-line overflow-x-auto">
-        {([['progress', physio ? 'Progress' : 'Overview'], ['sessions', physio ? 'Sessions' : 'Visits'], ['billing', 'Bills'], ['files', 'Files']] as const).map(([k, l]) => (
+        {([['progress', showClinical ? 'Progress' : 'Overview'], ...(clinical ? [['sessions', physio ? 'Sessions' : 'Visits']] as const : []), ['billing', 'Bills'], ['files', `Files${myFiles ? ` (${myFiles})` : ''}`]] as const).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={clsx('h-11 px-4 text-[14px] font-semibold border-b-2 -mb-px whitespace-nowrap', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink')}>{l}</button>
         ))}
       </div>
@@ -138,7 +142,7 @@ export function PatientProfile() {
       {tab === 'progress' && (
         <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
           <div className="flex flex-col gap-5">
-            {physio && ai && aiPlugins.summary && p.sessions.length > 1 && (
+            {showClinical && ai && aiPlugins.summary && p.sessions.length > 1 && (
               <Card className="border-accent/30 bg-accent/[.03]">
                 <div className="flex gap-3"><Sparkles size={18} className="text-accent flex-none mt-0.5" />
                   <div className="text-[14px] leading-relaxed"><span className="font-semibold">Summary for referral letter.</span> <span id="ai-summary">{p.name.split(' ')[0]} has had {p.sessions.length} sessions for {p.condition.charAt(0).toLowerCase() + p.condition.slice(1)}. Pain has come down from {first.pain}/10 to {last.pain}/10 and {reg.rom.toLowerCase()} has improved from {first.rom}° to {last.rom}°. Home programme: {p.current.map((x) => exById(x.id).name.toLowerCase()).join(', ') || 'not yet set'}.</span>
@@ -146,7 +150,7 @@ export function PatientProfile() {
                 </div>
               </Card>
             )}
-            {physio ? (
+            {showClinical ? (
               <Card>
                 <CardTitle sub={p.sessions.length > 1 ? 'Movement rising, pain falling. Hover a session for details.' : undefined}>Recovery journey</CardTitle>
                 {p.sessions.length < 2 ? <Empty icon={<TrendingUp size={22} />} title="Not enough sessions yet" sub="The journey appears after the second session." /> : (
@@ -154,9 +158,11 @@ export function PatientProfile() {
                 )}
               </Card>
             ) : (
-              <Card><CardTitle>Overview</CardTitle><p className="text-[14px] text-ink-2">The {ct.label.toLowerCase()} overview (history, allergies, past prescriptions) is part of the template preview.</p></Card>
+              physio
+                ? <Card><CardTitle sub="Session notes and progress charts are visible to physiotherapists">Overview</CardTitle><p className="text-[14px] text-ink-2">{p.condition}{p.pkg ? ` · ${p.pkg.total - p.pkg.used} prepaid sessions left` : ''}</p></Card>
+                : <Card><CardTitle>Overview</CardTitle><p className="text-[14px] text-ink-2">The {ct.label.toLowerCase()} overview (history, allergies, past prescriptions) is part of the template preview.</p></Card>
             )}
-            {physio && (
+            {showClinical && (
               <Card>
                 <CardTitle sub="What they do at home right now">Home programme</CardTitle>
                 {p.current.length === 0 ? <p className="text-[14px] text-ink-3">Set in the first session.</p> : (
@@ -222,16 +228,7 @@ export function PatientProfile() {
         </Card>
       )}
 
-      {tab === 'files' && (
-        <Card>
-          <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-line-2 rounded-[16px] p-10 cursor-pointer hover:border-accent text-center">
-            <ImagePlus size={26} className="text-accent" />
-            <span className="font-semibold">Add X-ray, MRI report or photo</span>
-            <span className="text-[13px] text-ink-3">Drop files here or tap to choose. Stored with the patient's record.</span>
-            <input type="file" multiple className="sr-only" onChange={(e) => { const n = e.target.files?.length ?? 0; if (n) toast(mode === 'app' ? 'File storage is coming in the next update.' : `${n} file${n > 1 ? 's' : ''} added to ${p.name.split(' ')[0]}'s record`, mode === 'app' ? 'info' : 'good') }} />
-          </label>
-        </Card>
-      )}
+      {tab === 'files' && <PatientFiles patientId={p.id} patientName={p.name} />}
     </div>
   )
 }

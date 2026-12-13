@@ -4,22 +4,22 @@
 // Security notes
 // - Passwords: PBKDF2-SHA256, 100,000 iterations, 16-byte random salt.
 // - Sessions: random 32-byte token in an HttpOnly, Secure, SameSite=Strict cookie;
-//   only its SHA-256 is stored. 30-day expiry.
+//   only its SHA-256 is stored. 30-day expiry. Switched-off staff are signed out.
 // - Every query is scoped to the signed-in user's clinic_id.
+// - Roles: owner (everything), physio (clinical work and billing), desk (front desk:
+//   patients, bookings, billing, files; no session notes, no settings, no team).
 // - Writes need the X-Sahaj header and a same-origin Origin (CSRF guard).
 // - Login is throttled per email: 8 failures in 15 minutes locks for 15 minutes.
 
-interface Env {
-  DB: D1Database
-  ASSETS: Fetcher
-}
-
-interface Session { userId: string; clinicId: string; email: string; name: string; role: string; mustChange: boolean }
+import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
+import { deleteFile, readFile, uploadFile } from './files'
+import { reminderStatus, runReminders } from './reminders'
+import { audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
 
 const KINDS = new Set(['patient', 'session', 'appointment', 'invoice'])
+const ROLES = new Set(['owner', 'physio', 'desk'])
 const COOKIE = 'sahaj_sid'
 const SESSION_DAYS = 30
-const ITER = 100_000
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -32,6 +32,10 @@ export default {
       return json({ error: 'Something went wrong. Please try again.' }, 500)
     }
   },
+  // Daily at 18:00 IST (see wrangler.jsonc): WhatsApp reminders for tomorrow's appointments
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runReminders(env).then((r) => console.log('reminders', JSON.stringify(r))))
+  },
 } satisfies ExportedHandler<Env>
 
 async function route(req: Request, env: Env, url: URL): Promise<Response> {
@@ -40,7 +44,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (m !== 'GET' && !sameOrigin(req, url)) return json({ error: 'Blocked request.' }, 403)
 
-  if (p === '/api/health') return json({ ok: true })
+  if (p === '/api/health') return json({ ok: true, version: 3 })
   if (p === '/api/login' && m === 'POST') return login(req, env)
   if (p === '/api/logout' && m === 'POST') return logout(req, env)
 
@@ -57,20 +61,28 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/me' && m === 'GET') {
     const clinic = await env.DB.prepare('SELECT id, name, type, data FROM clinics WHERE id = ?').bind(s.clinicId).first<{ id: string; name: string; type: string; data: string }>()
-    return json({ user: { id: s.userId, email: s.email, name: s.name, role: s.role, mustChange: s.mustChange }, clinic: clinic && { ...clinic, data: JSON.parse(clinic.data) } })
+    return json({ user: { id: s.userId, email: s.email, name: s.name, role: s.role, mustChange: s.mustChange }, clinic: clinic && { ...clinic, data: JSON.parse(clinic.data) }, whatsapp: !!(env.WA_TOKEN && env.WA_PHONE_ID) })
   }
   if (p === '/api/password' && m === 'POST') return changePassword(req, env, s)
   if (s.mustChange) return json({ error: 'Please set a new password first.' }, 403)
 
+  const owner = s.role === 'owner'
+  const clinical = s.role === 'owner' || s.role === 'physio'
+
   if (p === '/api/data' && m === 'GET') {
     const rows = await env.DB.prepare('SELECT kind, data FROM records WHERE clinic_id = ? AND deleted = 0').bind(s.clinicId).all<{ kind: string; data: string }>()
-    const out: Record<string, unknown[]> = { patient: [], session: [], appointment: [], invoice: [] }
-    for (const r of rows.results) out[r.kind]?.push(JSON.parse(r.data))
+    const out: Record<string, unknown[]> = { patient: [], session: [], appointment: [], invoice: [], file: [] }
+    for (const r of rows.results) {
+      if (r.kind === 'session' && !clinical) continue // front desk does not see clinical notes
+      out[r.kind]?.push(JSON.parse(r.data))
+    }
+    const sent = await env.DB.prepare('SELECT appointment_id, status, sent_at FROM reminders WHERE clinic_id = ?').bind(s.clinicId).all<{ appointment_id: string; status: string; sent_at: string }>()
     await audit(env, s, 'read', 'all', null)
-    return json(out)
+    return json({ ...out, reminders: sent.results })
   }
 
   if (p === '/api/share' && m === 'POST') {
+    if (!clinical) return json({ error: 'Only physiotherapists can send exercise plans.' }, 403)
     const body = await readJson(req)
     const patientId = String(body?.patientId ?? '').slice(0, 80)
     const plan = body?.plan
@@ -91,6 +103,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   if (p === '/api/clinic' && m === 'PUT') {
+    if (!owner) return json({ error: 'Only the clinic owner can change clinic settings.' }, 403)
     const body = await readJson(req)
     const name = String(body?.name ?? '').slice(0, 120).trim()
     if (!name) return json({ error: 'Clinic name is required.' }, 400)
@@ -101,10 +114,78 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ok: true })
   }
 
+  // ----- team (owner only) -----
+  if (p === '/api/team' && m === 'GET') {
+    if (!owner) return json({ error: 'Only the clinic owner can manage the team.' }, 403)
+    const r = await env.DB.prepare('SELECT id, email, name, role, active, must_change AS mustChange, last_login_at AS lastLogin, created_at AS createdAt FROM users WHERE clinic_id = ? ORDER BY created_at').bind(s.clinicId).all()
+    return json({ team: r.results })
+  }
+  if (p === '/api/team' && m === 'POST') {
+    if (!owner) return json({ error: 'Only the clinic owner can add staff.' }, 403)
+    const body = await readJson(req)
+    const name = String(body?.name ?? '').trim().slice(0, 80)
+    const email = String(body?.email ?? '').trim().toLowerCase().slice(0, 200)
+    const role = String(body?.role ?? '')
+    if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !ROLES.has(role) || role === 'owner') return json({ error: 'Enter a name, a valid email and a role.' }, 400)
+    const taken = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()
+    if (taken) return json({ error: 'That email already has a Sahaj login.' }, 409)
+    const temp = tempPassword()
+    const id = 'u_' + crypto.randomUUID().slice(0, 8)
+    await env.DB.prepare('INSERT INTO users (id, clinic_id, email, name, role, password_hash, must_change) VALUES (?, ?, ?, ?, ?, ?, 1)').bind(id, s.clinicId, email, name, role, await hashPassword(temp)).run()
+    await audit(env, s, 'team_add', 'user', id)
+    return json({ id, tempPassword: temp })
+  }
+  const tm = p.match(/^\/api\/team\/(u_[A-Za-z0-9-]{1,40})$/)
+  if (tm && m === 'PATCH') {
+    if (!owner) return json({ error: 'Only the clinic owner can manage the team.' }, 403)
+    const id = tm[1]
+    if (id === s.userId) return json({ error: 'You cannot change your own access here.' }, 400)
+    const u = await env.DB.prepare('SELECT id FROM users WHERE id = ? AND clinic_id = ?').bind(id, s.clinicId).first()
+    if (!u) return json({ error: 'Not found.' }, 404)
+    const body = await readJson(req)
+    const stmts: D1PreparedStatement[] = []
+    let temp: string | undefined
+    if (body?.role !== undefined) {
+      if (!ROLES.has(body.role) || body.role === 'owner') return json({ error: 'Unknown role.' }, 400)
+      stmts.push(env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(body.role, id))
+    }
+    if (body?.active !== undefined) {
+      stmts.push(env.DB.prepare('UPDATE users SET active = ? WHERE id = ?').bind(body.active ? 1 : 0, id))
+      if (!body.active) stmts.push(env.DB.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(id))
+    }
+    if (body?.resetPassword) {
+      temp = tempPassword()
+      stmts.push(env.DB.prepare('UPDATE users SET password_hash = ?, must_change = 1 WHERE id = ?').bind(await hashPassword(temp), id))
+      stmts.push(env.DB.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(id))
+    }
+    if (stmts.length) await env.DB.batch(stmts)
+    await audit(env, s, 'team_update', 'user', id)
+    return json({ ok: true, tempPassword: temp })
+  }
+
+  // ----- files -----
+  if (p === '/api/files' && m === 'POST') return uploadFile(req, env, s, url)
+  const fm = p.match(/^\/api\/files\/(f_[A-Za-z0-9_-]{6,40})$/)
+  if (fm && m === 'GET') return readFile(env, s, fm[1])
+  if (fm && m === 'DELETE') return deleteFile(env, s, fm[1])
+
+  // ----- reminders -----
+  if (p === '/api/reminders' && m === 'GET') {
+    if (!owner) return json({ error: 'Only the clinic owner can see this.' }, 403)
+    return json(await reminderStatus(env, s.clinicId))
+  }
+  if (p === '/api/reminders/run' && m === 'POST') {
+    if (!owner) return json({ error: 'Only the clinic owner can do this.' }, 403)
+    await audit(env, s, 'reminders_run', null, null)
+    return json(await runReminders(env, s.clinicId))
+  }
+
+  // ----- clinic records -----
   const rec = p.match(/^\/api\/records\/([a-z]+)\/([A-Za-z0-9_.:-]{1,80})$/)
   if (rec) {
     const [, kind, id] = rec
     if (!KINDS.has(kind)) return json({ error: 'Unknown record type.' }, 400)
+    if (kind === 'session' && !clinical) return json({ error: 'Only physiotherapists can record sessions.' }, 403)
     if (m === 'PUT') {
       const body = await readJson(req)
       if (!body || typeof body.data !== 'object' || body.data === null) return json({ error: 'Missing data.' }, 400)
@@ -118,6 +199,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
       return json({ ok: true })
     }
     if (m === 'DELETE') {
+      if (kind === 'patient' && !owner) return json({ error: 'Only the clinic owner can delete patients.' }, 403)
       await env.DB.prepare(`UPDATE records SET deleted = 1, updated_at = datetime('now'), updated_by = ? WHERE clinic_id = ? AND kind = ? AND id = ?`).bind(s.userId, s.clinicId, kind, id).run()
       await audit(env, s, 'delete', kind, id)
       return json({ ok: true })
@@ -138,12 +220,13 @@ async function login(req: Request, env: Env) {
   const fails = await env.DB.prepare(`SELECT COUNT(*) AS n FROM login_attempts WHERE email = ? AND at > datetime('now', '-15 minutes')`).bind(email).first<{ n: number }>()
   if ((fails?.n ?? 0) >= 8) return json({ error: 'Too many attempts. Wait 15 minutes and try again.' }, 429)
 
-  const u = await env.DB.prepare('SELECT id, clinic_id, password_hash FROM users WHERE email = ?').bind(email).first<{ id: string; clinic_id: string; password_hash: string }>()
+  const u = await env.DB.prepare('SELECT id, clinic_id, password_hash, active FROM users WHERE email = ?').bind(email).first<{ id: string; clinic_id: string; password_hash: string; active: number }>()
   const ok = u ? await verifyPassword(password, u.password_hash) : (await verifyPassword(password, DUMMY_HASH), false)
   if (!u || !ok) {
     await env.DB.prepare('INSERT INTO login_attempts (email) VALUES (?)').bind(email).run()
     return json({ error: 'That email and password do not match.' }, 401)
   }
+  if (!u.active) return json({ error: 'This login has been switched off. Please ask the clinic owner.' }, 403)
 
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)))
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString()
@@ -187,70 +270,7 @@ async function currentSession(req: Request, env: Env): Promise<Session | null> {
   const r = await env.DB.prepare(
     `SELECT u.id AS userId, u.clinic_id AS clinicId, u.email, u.name, u.role, u.must_change AS mustChange
      FROM auth_sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
-  ).bind(await sha256(token), new Date().toISOString()).first<Omit<Session, "mustChange"> & { mustChange: number }>()
+     WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
+  ).bind(await sha256(token), new Date().toISOString()).first<Omit<Session, 'mustChange'> & { mustChange: number }>()
   return r ? { ...r, mustChange: !!r.mustChange } : null
-}
-
-// ---------- crypto ----------
-
-const DUMMY_HASH = 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
-
-async function hashPassword(password: string) {
-  const salt = crypto.getRandomValues(new Uint8Array(16))
-  const bits = await pbkdf2(password, salt, ITER)
-  return `pbkdf2$${ITER}$${b64(salt)}$${b64(bits)}`
-}
-
-async function verifyPassword(password: string, stored: string) {
-  const [alg, it, saltB64, hashB64] = stored.split('$')
-  if (alg !== 'pbkdf2') return false
-  const bits = await pbkdf2(password, unb64(saltB64), Number(it))
-  return timingSafeEqual(bits, unb64(hashB64))
-}
-
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256))
-}
-
-async function sha256(s: string) {
-  return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))))
-}
-
-function timingSafeEqual(a: Uint8Array, b: Uint8Array) {
-  if (a.length !== b.length) return false
-  let d = 0
-  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]
-  return d === 0
-}
-
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u))
-const b64url = (u: Uint8Array) => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
-
-// ---------- helpers ----------
-
-function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
-}
-
-async function readJson(req: Request): Promise<Record<string, any> | null> {
-  try { return (await req.json()) as Record<string, any> } catch { return null }
-}
-
-function readCookie(req: Request, name: string) {
-  const c = req.headers.get('Cookie') ?? ''
-  const m = c.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))
-  return m ? m[1] : null
-}
-
-function sameOrigin(req: Request, url: URL) {
-  if (req.headers.get('X-Sahaj') !== '1') return false
-  const origin = req.headers.get('Origin')
-  return !origin || origin === url.origin
-}
-
-async function audit(env: Env, s: Session, action: string, kind: string | null, id: string | null) {
-  await env.DB.prepare('INSERT INTO audit_log (clinic_id, user_id, action, kind, record_id) VALUES (?, ?, ?, ?, ?)').bind(s.clinicId, s.userId, action, kind, id).run()
 }
