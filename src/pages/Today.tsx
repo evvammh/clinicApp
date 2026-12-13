@@ -17,16 +17,18 @@ export function Today() {
   const ct = CLINIC_TYPES[clinic.type]
   const physio = clinic.type === 'physio'
   const { desk } = useRole()
-  const todays = appointments.filter((a) => a.date === TODAY).sort((a, b) => a.time.localeCompare(b.time))
+  // An appointment whose patient is gone (removed here or on another device) is skipped, never shown half-empty
+  const known = new Set(patients.map((p) => p.id))
+  const todays = appointments.filter((a) => a.date === TODAY && known.has(a.patientId)).sort((a, b) => a.time.localeCompare(b.time))
   const pat = (id: string) => patients.find((p) => p.id === id)!
   const inSession = todays.find((a) => a.status === 'in-session')
   const waiting = todays.filter((a) => a.status === 'arrived')
   const upcoming = todays.filter((a) => a.status === 'booked')
   const done = todays.filter((a) => a.status === 'done')
   const collected = invoices.filter((i) => i.date === TODAY && i.status === 'paid').reduce((s, i) => s + i.total, 0)
-  const dues = invoices.filter((i) => i.status === 'due')
+  const dues = invoices.filter((i) => i.status === 'due' && known.has(i.patientId))
   const endingPkgs = patients.filter((p) => p.pkg && p.pkg.total - p.pkg.used <= 2 && p.pkg.used < p.pkg.total)
-  const noShows = appointments.filter((a) => a.status === 'no-show')
+  const noShows = appointments.filter((a) => a.status === 'no-show' && known.has(a.patientId))
   const { user } = useApp()
   const staffName = mode === 'app' && user && user.role !== 'owner' ? user.name.split(' ')[0] : null
   const firstName = clinic.doctor.replace(/^Dr\.\s*/, '').split(' ')[0]
@@ -212,7 +214,8 @@ function DayRibbon({ list }: { list: Appointment[] }) {
           {hours.map((h) => <span key={h} className="absolute top-[60px] text-[11px] text-ink-3 -translate-x-1/2 num" style={{ left: x(h) }}>{h > 12 ? h - 12 : h} {h >= 12 ? 'pm' : 'am'}</span>)}
           {list.map((a, i) => {
             const [hh, mm] = a.time.split(':').map(Number)
-            const p = patients.find((q) => q.id === a.patientId)!
+            const p = patients.find((q) => q.id === a.patientId)
+            if (!p) return null
             const st = a.status
             return (
               <motion.button key={a.id} type="button" onClick={() => go('patient', p.id)} title={`${a.time} · ${p.name}`}
@@ -249,8 +252,9 @@ function Attention({ icon, title, sub, onClick, tone = 'accent' }: { icon: React
 
 function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment; highlight?: boolean; onStart?: () => void; onArrive?: () => void; onOpen: () => void }) {
   const { patients, clinic } = useApp()
-  const p = patients.find((x) => x.id === a.patientId)!
+  const p = patients.find((x) => x.id === a.patientId)
   const physio = clinic.type === 'physio'
+  if (!p) return null // the row can still be animating out after its patient was removed
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -30 }} transition={soft}
       className={clsx('flex flex-wrap sm:flex-nowrap items-center gap-3 px-3 py-3 rounded-[18px] transition-colors', highlight ? 'bg-accent/[.07]' : 'hover:bg-ink/[.03]')}>

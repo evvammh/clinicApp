@@ -157,7 +157,7 @@ function PhysioSession() {
               {libList.map((e, i) => {
                 const added = d.exercises.some((x) => x.id === e.id)
                 return (
-                  <motion.button key={e.id} type="button" disabled={added} onClick={() => s.addExercise(e.id)} whileTap={{ scale: 0.95 }}
+                  <motion.button key={e.id} type="button" disabled={added} aria-label={added ? `${e.name}, added` : `Add ${e.name}`} onClick={() => s.addExercise(e.id)} whileTap={{ scale: 0.95 }}
                     className={clsx('relative snap-start flex-none w-[168px] text-left p-3 rounded-[18px] border transition-colors', added ? 'border-accent bg-accent/[.06]' : 'border-line bg-surface-2 hover:border-accent/60')}>
                     <span className={clsx('absolute right-2.5 top-2.5 w-7 h-7 rounded-full flex items-center justify-center z-10', added ? 'grad text-white' : 'bg-surface text-ink-2 shadow-card')}>{added ? <Check size={15} /> : <Plus size={15} />}</span>
                     <div className="rounded-[12px] bg-surface -mx-1 -mt-1"><ExerciseFigure id={e.id} size={150} offset={i * 0.17} /></div>

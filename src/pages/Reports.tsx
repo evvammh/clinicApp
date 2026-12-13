@@ -44,7 +44,7 @@ function ReportsInner() {
     const sessions = patients.filter((p) => keep(p.id)).flatMap((p) => p.sessions.map((s) => ({ ...s, patientId: p.id, region: p.region })))
     const sess = sessions.filter((s) => inR(s.date)).length
     const sessPrev = sessions.filter((s) => inR(s.date, b.prevFrom, b.prevTo)).length
-    const firstSeen = (pid: string) => { const p = patients.find((x) => x.id === pid)!; return (p.consentAt?.slice(0, 10)) ?? p.sessions[0]?.date ?? '' }
+    const firstSeen = (pid: string) => { const p = patients.find((x) => x.id === pid); if (!p) return ''; return (p.consentAt?.slice(0, 10)) ?? p.sessions[0]?.date ?? '' }
     const newP = patients.filter((p) => keep(p.id) && inR(firstSeen(p.id))).length
     const pkgItems = inv.filter((i) => inR(i.date)).flatMap((i) => i.items.filter((x) => /package/i.test(x.label) && x.amount > 0))
     const due = inv.filter((i) => i.status === 'due').reduce((a, i) => a + i.total, 0)

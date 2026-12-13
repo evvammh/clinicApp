@@ -12,7 +12,7 @@ export function CommandPalette() {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (paletteOpen) { setQ(''); setSel(0); setTimeout(() => inputRef.current?.focus(), 10) } }, [paletteOpen])
+  useEffect(() => { if (paletteOpen) { setQ(''); setSel(0); inputRef.current?.focus(); setTimeout(() => inputRef.current?.focus(), 10) } }, [paletteOpen])
 
   const items = useMemo<Item[]>(() => {
     const s = q.trim().toLowerCase()
@@ -50,7 +50,7 @@ export function CommandPalette() {
       <div role="dialog" aria-modal="true" aria-label="Search" className="pop relative w-full max-w-[600px] bg-surface rounded-[26px] shadow-pop overflow-hidden border border-line">
         <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
           <Search size={18} className="text-ink-3" />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name, phone number, exercise or action"
+          <input ref={inputRef} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name, phone number, exercise or action"
             className="flex-1 h-full text-[16px] outline-none bg-transparent"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setPalette(false)

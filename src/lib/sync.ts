@@ -29,10 +29,22 @@ function enqueue(kind: Kind, id: string, data: unknown) {
   void flush()
 }
 
+// Clinic settings are saved 0.7 s after the last keystroke. Until then they count as unsaved, and
+// leaving the page writes them to the outbox at once, so a quick reload or tab close never loses them.
+let clinicTimer: ReturnType<typeof setTimeout> | null = null
+function saveClinicNow() {
+  if (clinicTimer) { clearTimeout(clinicTimer); clinicTimer = null }
+  const c = useApp.getState()
+  enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+}
+function onLeave() { if (clinicTimer) saveClinicNow() }
+function onHidden() { if (document.visibilityState === 'hidden') onLeave() }
+
 function report() {
   const s = useApp.getState()
-  const state = queue.length === 0 ? 'synced' : navigator.onLine ? 'saving' : 'offline'
-  if (s.sync.state !== state || s.sync.queued !== queue.length) useApp.setState({ sync: { state, queued: queue.length } })
+  const n = queue.length + (clinicTimer ? 1 : 0)
+  const state = n === 0 ? 'synced' : navigator.onLine ? 'saving' : 'offline'
+  if (s.sync.state !== state || s.sync.queued !== n) useApp.setState({ sync: { state, queued: n } })
 }
 
 async function flush() {
@@ -74,7 +86,6 @@ export function startSync(userId: string) {
   try { queue = JSON.parse(localStorage.getItem(storeKey) ?? '[]') } catch { queue = [] }
 
   let prev = useApp.getState()
-  let clinicTimer: ReturnType<typeof setTimeout> | null = null
   unsub = useApp.subscribe((s) => {
     if (s.mode !== 'app') { prev = s; return }
     if (s.patients !== prev.patients) diffPatients(prev.patients, s.patients)
@@ -82,13 +93,15 @@ export function startSync(userId: string) {
     if (s.invoices !== prev.invoices) diff<Invoice>(prev.invoices, s.invoices, 'invoice')
     if (s.user?.role === 'owner' && (s.clinic !== prev.clinic || s.aiPlugins !== prev.aiPlugins || s.ai !== prev.ai || s.packages !== prev.packages || s.fee !== prev.fee)) {
       if (clinicTimer) clearTimeout(clinicTimer)
-      clinicTimer = setTimeout(() => {
-        const c = useApp.getState()
-        enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
-      }, 700)
+      clinicTimer = setTimeout(saveClinicNow, 700)
+      prev = s
+      report()
+      return
     }
     prev = s
   })
+  window.addEventListener('pagehide', onLeave)
+  document.addEventListener('visibilitychange', onHidden)
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', report)
   report()
@@ -97,6 +110,9 @@ export function startSync(userId: string) {
 
 export function stopSync(clear = false) {
   unsub?.(); unsub = null
+  if (clinicTimer) { if (clear) { clearTimeout(clinicTimer); clinicTimer = null } else saveClinicNow() }
+  window.removeEventListener('pagehide', onLeave)
+  document.removeEventListener('visibilitychange', onHidden)
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', report)
   if (clear && storeKey) { try { localStorage.removeItem(storeKey) } catch { /* ignore */ } queue = [] }

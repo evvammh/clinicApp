@@ -9,6 +9,15 @@ A clinic management app for physiotherapy clinics in India.
 
 Cloudflare Workers Builds deploys every push to `main` (`npm run build`, then `npx wrangler deploy`). `wrangler.jsonc` binds the D1 database `sahaj-db` as `DB` and serves `/api/*` from `worker/index.ts`.
 
+## Testing
+
+```bash
+pip install playwright && playwright install chromium   # once
+bash tests/run-local.sh
+```
+
+Runs `tests/e2e_full.py` (25 steps) against a fresh local database and a local server; it never touches live data. It drives the app like a person: signs in, types letter by letter into every form, runs a full session, checks out, reloads, uploads files, books, bills, opens reports, changes settings, adds staff, tests offline saving, the patient's exercise link, front-desk restrictions and the phone layout. Screenshots of any failed step go to `tests/shots/`. Run it before every push.
+
 ## Roles
 
 | Role | Can |

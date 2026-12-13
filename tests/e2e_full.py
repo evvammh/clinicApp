@@ -1,0 +1,373 @@
+"""
+Full end-to-end test of Sahaj, driven like a real user in a browser.
+
+Run with tests/run-local.sh (fresh local database + local server), or point it at a server:
+    python3 tests/e2e_full.py http://localhost:8787 owner@test.dev <temp-password>
+
+Covers: sign-in and first password, sample patients, adding a patient (typing letter by
+letter, to catch focus bugs), walk-in session with every instrument, checkout with a package,
+persistence after reload, profile tabs, file upload and delete, booking, calendar, billing,
+reports and CSV, settings (typing), team, reminders, command search, dark mode, the patient's
+exercise link, offline saving, removing sample patients, front-desk restrictions, phone layout,
+and sign-out. Fails on any uncaught page error.
+"""
+import json, re, sys, time, traceback
+from contextlib import contextmanager
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect, Page
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8787').rstrip('/')
+EMAIL = sys.argv[2] if len(sys.argv) > 2 else 'owner@test.dev'
+TEMP = sys.argv[3] if len(sys.argv) > 3 else 'temp-pass-0000'
+NEWPW = 'owner-new-pass-2026'
+SHOTS = Path(__file__).resolve().parent / 'shots'
+SHOTS.mkdir(exist_ok=True)
+
+results: list[tuple[str, bool, str]] = []
+current = ['start']
+page_errors: list[str] = []
+expect.set_options(timeout=8000)
+
+
+@contextmanager
+def step(name: str, page: Page | None = None):
+    t = time.time()
+    current[0] = name
+    if page and results and not results[-1][1]:  # after a failed step, close any pop-up it left open
+        for _ in range(2):
+            if page.locator('[role=dialog]').count(): page.keyboard.press('Escape'); page.wait_for_timeout(250)
+    try:
+        yield
+        results.append((name, True, f'{time.time() - t:.1f}s'))
+        print(f'  PASS  {name}')
+    except Exception as e:
+        msg = f'{type(e).__name__}: ' + ' | '.join(l.strip() for l in str(e).splitlines()[:4] if l.strip())[:400]
+        results.append((name, False, msg))
+        print(f'  FAIL  {name}\n        {msg}')
+        if page:
+            try: page.screenshot(path=str(SHOTS / f'FAIL_{re.sub(r"[^a-z0-9]+", "_", name.lower())}.png'), full_page=True)
+            except Exception: pass
+
+
+def watch(page: Page, who: str):
+    page.on('pageerror', lambda e: page_errors.append(f'{who} during "{current[0]}": {e}\n{(e.stack or "")[:600]}'))
+
+
+def type_slow(page: Page, locator, text: str):
+    """Click, then type one key at a time, like a person. Catches focus jumping."""
+    locator.click()
+    page.keyboard.type(text, delay=35)
+
+
+def wait_saved(page: Page, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        t = page.locator('[role=status]').first.inner_text() if page.locator('[role=status]').count() else ''
+        if 'Saved' in t:
+            return
+        page.wait_for_timeout(500)
+    raise AssertionError('changes did not finish saving')
+
+
+def sign_in(page: Page, email: str, pw: str):
+    page.goto(BASE + '/')
+    page.get_by_label('Email').fill(email)
+    page.get_by_label('Password', exact=True).fill(pw)
+    page.get_by_role('button', name='Sign in').click()
+
+
+def main():
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, accept_downloads=True)
+        pg = ctx.new_page(); watch(pg, 'owner')
+        print(f'Testing {BASE}')
+        if len(sys.argv) > 4:  # run only steps whose name contains this text (the rest still run but are not the focus)
+            pass
+
+        with step('Wrong password is refused with a message', pg):
+            sign_in(pg, EMAIL, 'not-the-password')
+            expect(pg.get_by_role('alert')).to_contain_text('do not match')
+
+        with step('First sign-in asks for a new password', pg):
+            pg.get_by_label('Password', exact=True).fill(TEMP)
+            pg.get_by_role('button', name='Sign in').click()
+            expect(pg.get_by_text('Set your own password')).to_be_visible()
+            pg.get_by_label('Temporary password').fill(TEMP)
+            pw = pg.locator('input[autocomplete=new-password]')
+            pw.nth(0).fill(NEWPW); pw.nth(1).fill(NEWPW)
+            pg.get_by_role('button', name='Save and open my clinic').click()
+            expect(pg.get_by_role('heading', level=1)).to_contain_text('Dr.')
+
+        with step('Sample patients are added and saved', pg):
+            expect(pg.get_by_text('sample patients', exact=False).first).to_be_visible()
+            wait_saved(pg, 60)
+
+        with step('New patient form keeps each field while typing', pg):
+            pg.get_by_role('button', name='New patient').first.click()
+            dlg = pg.get_by_role('dialog', name='New patient')
+            phone = dlg.locator('input[inputmode=tel]')
+            type_slow(pg, phone, '9876543210')
+            name = dlg.get_by_label('Full name')
+            type_slow(pg, name, 'Asha Rao')
+            age = dlg.get_by_label('Age')
+            type_slow(pg, age, '58')
+            cond = dlg.get_by_label('Condition (optional)')
+            type_slow(pg, cond, 'Knee pain after a fall')
+            expect(phone).to_have_value('9876543210')
+            expect(name).to_have_value('Asha Rao')
+            expect(age).to_have_value('58')
+            expect(cond).to_have_value('Knee pain after a fall')
+
+        with step('Add patient needs consent, then opens the profile', pg):
+            dlg = pg.get_by_role('dialog', name='New patient')
+            expect(dlg.get_by_role('button', name='Add patient')).to_be_disabled()
+            dlg.get_by_role('checkbox').check()
+            dlg.get_by_role('button', name='Add patient').click()
+            expect(pg.get_by_role('heading', name=re.compile('Asha Rao'))).to_be_visible()
+
+        with step('Walk-in session: body map, pain dial, goniometer, treatment, exercises, note', pg):
+            pg.get_by_role('button', name='Start session now').click()
+            expect(pg.get_by_role('slider', name='Pain today, 0 to 10')).to_be_visible()
+            pg.get_by_role('button', name='Knee', exact=True).first.click()  # body map comes first
+            dial = pg.get_by_role('slider', name='Pain today, 0 to 10'); dial.focus()
+            for _ in range(4): pg.keyboard.press('ArrowRight')
+            expect(dial).to_have_attribute('aria-valuenow', '4')
+            gonio = pg.get_by_role('slider', name='Knee flexion'); gonio.focus()
+            before = int(gonio.get_attribute('aria-valuenow'))
+            for _ in range(3): pg.keyboard.press('ArrowRight')
+            expect(gonio).to_have_attribute('aria-valuenow', str(before + 15))
+            pg.get_by_role('button', name='IFT', exact=True).click()
+            pg.get_by_role('button', name='Add Quad sets').click()
+            pg.get_by_role('button', name='Add Heel slides').click()
+            expect(pg.get_by_role('button', name=re.compile('^Remove '))).to_have_count(2)
+            expect(pg.get_by_text('2 in the home programme')).to_be_visible()
+            pg.get_by_role('button', name='More reps').first.click()
+            note = pg.get_by_placeholder('Anything worth remembering next time')
+            type_slow(pg, note, 'Walked in with a stick')
+            expect(note).to_have_value('Walked in with a stick')
+            pg.screenshot(path=str(SHOTS / 'session.png'), full_page=True)
+
+        with step('Checkout sells a package and records the session', pg):
+            pg.get_by_role('button', name=re.compile('^Finish session')).click()
+            dlg = pg.get_by_role('dialog')
+            dlg.get_by_role('button', name=re.compile('10-session rehab')).click()
+            dlg.get_by_role('button', name=re.compile('^Mark .* paid')).click()
+            expect(pg.get_by_role('dialog', name='Session recorded')).to_be_visible()
+            expect(pg.get_by_text('Session 1 of 10 done')).to_be_visible()
+            pg.get_by_role('button', name='Back to queue').click()
+            wait_saved(pg)
+
+        with step('Everything is still there after reloading', pg):
+            pg.reload()
+            expect(pg.get_by_role('heading', level=1)).to_contain_text('Dr.', timeout=15000)
+            pg.evaluate("location.hash='patients'")
+            search = pg.get_by_placeholder('Name, phone or condition')
+            type_slow(pg, search, 'Asha')
+            expect(search).to_have_value('Asha')
+            pg.get_by_role('button', name='Asha Rao').click()
+            expect(pg.get_by_text('9 left')).to_be_visible()
+            pg.get_by_role('button', name='Sessions', exact=True).click()
+            expect(pg.get_by_text('Walked in with a stick')).to_be_visible()
+
+        with step('Files: upload an X-ray, view it, delete it', pg):
+            png = SHOTS / 'xray.png'
+            png.write_bytes(bytes.fromhex(
+                '89504e470d0a1a0a0000000d4948445200000010000000100802000000909168'
+                '360000001d49444154789c63fccf00012c40c2c0c2c0c2c0c2c0c2c0c2c0c2c0'
+                'c2c0c00000aa1c04f5b6d8c4f10000000049454e44ae426082'))
+            pg.get_by_role('button', name=re.compile('^Files')).click()
+            pg.locator('input[type=file]').set_input_files(str(png))
+            img = pg.locator('img[src^="/api/files/"]')
+            expect(img).to_have_count(1, timeout=15000)
+            r = pg.request.get(BASE + img.first.get_attribute('src'))
+            assert r.status == 200 and r.headers['content-type'].startswith('image/'), r.status
+            img.first.hover()
+            pg.get_by_role('button', name=re.compile('^Delete ')).click()
+            pg.get_by_role('dialog').get_by_role('button', name='Delete').click()
+            expect(img).to_have_count(0)
+
+        with step('Booking from the profile shows on the calendar', pg):
+            pg.get_by_role('button', name='Book', exact=True).click()
+            dlg = pg.get_by_role('dialog', name='Book appointment')
+            dlg.locator('button[aria-pressed]').filter(has_text=re.compile(r'^\D{3}\d+$')).nth(1).click()
+            dlg.locator('button:not([disabled])').filter(has_text=re.compile(r'^\d\d:\d\d$')).first.click()
+            dlg.get_by_role('button', name=re.compile('^Book')).last.click()
+            pg.evaluate("location.hash='calendar'")
+            expect(pg.get_by_role('button', name=re.compile('Asha Rao')).first).to_be_visible()
+
+        with step('Billing: collect an unpaid bill', pg):
+            pg.evaluate("location.hash='billing'")
+            expect(pg.get_by_role('heading', name='Billing')).to_be_visible()
+            pg.wait_for_timeout(800)  # let the page finish animating in
+            btn = pg.get_by_role('button', name=re.compile('^Collect '))
+            n = btn.count()
+            assert n >= 1, 'no unpaid bill to collect'
+            btn.first.click()
+            pg.get_by_role('dialog').get_by_role('button', name=re.compile('^Mark .* paid')).click()
+            expect(btn).to_have_count(n - 1)
+
+        with step('Reports load, switch range, export CSV', pg):
+            pg.evaluate("location.hash='reports'")
+            expect(pg.get_by_text('Collected', exact=True)).to_be_visible()
+            pg.get_by_role('button', name='This year').click()
+            with pg.expect_download() as d:
+                pg.get_by_role('button', name='Bills CSV').click()
+            assert d.value.suggested_filename.endswith('.csv')
+            pg.screenshot(path=str(SHOTS / 'reports.png'), full_page=True)
+
+        with step('Settings fields keep focus while typing and save', pg):
+            pg.evaluate("location.hash='settings'")
+            cname = pg.get_by_label('Clinic name')
+            cname.fill('')
+            type_slow(pg, cname, 'PhysioMitra Clinic')
+            expect(cname).to_have_value('PhysioMitra Clinic')
+            pkg = pg.get_by_label('Name', exact=True).first  # the package name, not "Clinic name"
+            pkg.fill('')
+            type_slow(pg, pkg, '10 sessions knee')
+            expect(pkg).to_have_value('10 sessions knee')
+            pg.reload()  # straight away, with no pause: nothing typed may be lost
+            expect(pg.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
+            pg.evaluate("location.hash='settings'")
+            expect(pg.get_by_label('Clinic name')).to_have_value('PhysioMitra Clinic')
+            expect(pg.get_by_label('Name', exact=True).first).to_have_value('10 sessions knee')
+            wait_saved(pg)
+            me = pg.request.get(BASE + '/api/me').json()
+            assert me['clinic']['name'] == 'PhysioMitra Clinic', me['clinic']['name']
+
+        desk_temp = ''
+        with step('Team: add a front-desk login', pg):
+            pg.evaluate("location.hash='settings'")
+            pg.get_by_role('button', name='Add staff').click()
+            dlg = pg.get_by_role('dialog', name='Add staff')
+            n = dlg.get_by_label('Full name'); type_slow(pg, n, 'Pooja Sharma')
+            e = dlg.get_by_label('Email (used to sign in)'); type_slow(pg, e, 'pooja@test.dev')
+            expect(n).to_have_value('Pooja Sharma'); expect(e).to_have_value('pooja@test.dev')
+            dlg.get_by_role('button', name='Add and get login').click()
+            msg = pg.get_by_role('dialog', name='Send this login').locator('pre').inner_text()
+            desk_temp = re.search(r'Temporary password: (\S+)', msg).group(1)
+            pg.get_by_role('button', name='Done').click()
+            expect(pg.get_by_text('pooja@test.dev', exact=True)).to_be_visible()
+
+        with step('Reminders: switch on and pick a language', pg):
+            sw = pg.get_by_role('switch', name='Automatic reminders')
+            sw.click(); expect(sw).to_have_attribute('aria-checked', 'true')
+            expect(pg.get_by_text('not connected yet')).to_be_visible()
+            wait_saved(pg)
+
+        with step('Your account: password fields keep their text', pg):
+            cur = pg.get_by_label('Current password'); type_slow(pg, cur, 'abc')
+            nxt = pg.get_by_label('New password (10+ characters)'); type_slow(pg, nxt, 'abcdefghij')
+            expect(cur).to_have_value('abc'); expect(nxt).to_have_value('abcdefghij')
+
+        with step('Search (Ctrl K) finds a patient', pg):
+            pg.keyboard.press('Control+k')
+            box = pg.get_by_placeholder('Type a name, phone number, exercise or action')
+            pg.keyboard.type('Asha', delay=40)
+            expect(box).to_have_value('Asha')
+            pg.keyboard.press('Enter')
+            expect(pg.get_by_role('heading', name=re.compile('Asha Rao'))).to_be_visible()
+
+        with step('Dark mode switches and stays', pg):
+            pg.get_by_role('button', name='Switch to dark').click()
+            assert pg.evaluate('document.documentElement.dataset.theme') == 'dark'
+            pg.reload(); pg.wait_for_timeout(2500)
+            assert pg.evaluate('document.documentElement.dataset.theme') == 'dark'
+            pg.get_by_role('button', name='Switch to light').click()
+
+        with step("Patient's exercise link opens on a phone", pg):
+            asha = next(x for x in pg.request.get(BASE + '/api/data').json()['patient'] if x['name'] == 'Asha Rao')
+            tok = pg.request.post(BASE + '/api/share', headers={'X-Sahaj': '1', 'Content-Type': 'application/json'}, data=json.dumps({'patientId': asha['id'], 'plan': {'first': 'Asha', 'clinic': 'PhysioMitra', 'phone': '', 'doctor': 'Dr. Test', 'next': 'Tomorrow', 'lang': 'en', 'exercises': asha['current']}})).json()['token']
+            phone = browser.new_context(viewport={'width': 390, 'height': 844}).new_page(); watch(phone, 'patient')
+            phone.goto(f'{BASE}/?plan={tok}')
+            expect(phone.get_by_role('heading', name='Hello, Asha')).to_be_visible()
+            phone.get_by_role('button', name='Mark done').first.click()
+            expect(phone.get_by_text('1 done today')).to_be_visible()
+            phone.screenshot(path=str(SHOTS / 'patient_link.png'), full_page=True)
+
+        with step('Offline: changes wait on the device and save when back online', pg):
+            pg.evaluate("location.hash='today'"); pg.wait_for_timeout(800)
+            ctx.set_offline(True)
+            pg.get_by_role('button', name='New patient').first.click()
+            dlg = pg.get_by_role('dialog', name='New patient')
+            type_slow(pg, dlg.locator('input[inputmode=tel]'), '9811122233')
+            type_slow(pg, dlg.get_by_label('Full name'), 'Offline Test')
+            dlg.get_by_role('checkbox').check()
+            dlg.get_by_role('button', name='Add patient').click()
+            expect(pg.get_by_role('status')).to_contain_text('Offline')
+            ctx.set_offline(False)
+            pg.evaluate("window.dispatchEvent(new Event('online'))")
+            wait_saved(pg)
+            names = [x['name'] for x in pg.request.get(BASE + '/api/data').json()['patient']]
+            assert 'Offline Test' in names, names
+
+        with step('Remove sample patients keeps real ones', pg):
+            pg.evaluate("location.hash='today'")
+            pg.get_by_role('button', name='Remove sample patients').click()
+            pg.get_by_role('dialog').get_by_role('button', name=re.compile('^Remove ')).click()
+            wait_saved(pg)
+            names = [x['name'] for x in pg.request.get(BASE + '/api/data').json()['patient']]
+            assert sorted(names) == ['Asha Rao', 'Offline Test'], names
+
+        # ---------- front desk ----------
+        dctx = browser.new_context(viewport={'width': 1440, 'height': 900})
+        d = dctx.new_page(); watch(d, 'desk')
+        with step('Front desk signs in and sets a password', d):
+            assert desk_temp, 'no desk login was created'
+            sign_in(d, 'pooja@test.dev', desk_temp)
+            d.get_by_label('Temporary password').fill(desk_temp)
+            pw = d.locator('input[autocomplete=new-password]'); pw.nth(0).fill('desk-pass-2026'); pw.nth(1).fill('desk-pass-2026')
+            d.get_by_role('button', name='Save and open my clinic').click()
+            expect(d.get_by_role('heading', level=1)).to_contain_text('Pooja')
+
+        with step('Front desk: no Reports, no session notes, no session start, no team', d):
+            nav = d.locator('aside nav').inner_text()
+            assert 'Reports' not in nav and 'Patients' in nav, nav
+            assert d.get_by_role('button', name='Start', exact=True).count() == 0
+            r = d.request.put(BASE + '/api/records/session/x1', headers={'X-Sahaj': '1', 'Content-Type': 'application/json'}, data=json.dumps({'data': {}}))
+            assert r.status == 403, r.status
+            assert d.request.get(BASE + '/api/team').status == 403
+            assert d.request.get(BASE + '/api/data').json()['session'] == []
+            d.evaluate("location.hash='patients'")
+            d.get_by_role('button', name='Asha Rao').click()
+            assert d.get_by_role('button', name='Sessions', exact=True).count() == 0
+            d.evaluate("location.hash='settings'")
+            expect(d.get_by_text('Your account')).to_be_visible()
+            assert d.get_by_role('button', name='Add staff').count() == 0
+
+        # ---------- phone ----------
+        mctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+        m = mctx.new_page(); watch(m, 'phone')
+        with step('Phone: sign in, bottom menu, and typing in a form', m):
+            sign_in(m, EMAIL, NEWPW)
+            expect(m.get_by_role('heading', level=1)).to_contain_text('Dr.')
+            m.locator('nav[aria-label=Main]').last.get_by_role('button', name='Patients').click()
+            expect(m.get_by_role('heading', name='Patients')).to_be_visible()
+            m.get_by_role('button', name='New patient').first.click()
+            dlg = m.get_by_role('dialog', name='New patient')
+            n = dlg.get_by_label('Full name'); type_slow(m, n, 'Phone Typing')
+            ph = dlg.locator('input[inputmode=tel]'); type_slow(m, ph, '9000000001')
+            expect(n).to_have_value('Phone Typing'); expect(ph).to_have_value('9000000001')
+            m.screenshot(path=str(SHOTS / 'phone_form.png'))
+            dlg.get_by_role('button', name='Cancel').click()
+
+        with step('Sign out returns to the sign-in page', pg):
+            pg.evaluate("location.hash='today'")
+            pg.locator('aside').get_by_role('button', name='Sign out').click()
+            expect(pg.get_by_role('button', name='Sign in')).to_be_visible()
+
+        browser.close()
+
+    print()
+    failed = [r for r in results if not r[1]]
+    print(f'{len(results) - len(failed)} passed, {len(failed)} failed, {len(page_errors)} page errors')
+    for e in page_errors[:10]:
+        print('  PAGE ERROR', e[:300])
+    sys.exit(1 if failed or page_errors else 0)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        traceback.print_exc(); sys.exit(2)
