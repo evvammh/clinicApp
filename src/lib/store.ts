@@ -200,7 +200,7 @@ export const useApp = create<State>((set, get) => ({
   },
   signIn: async (email, password) => {
     try {
-      await api('login', { method: 'POST', body: { email, password } })
+      await api('login', { method: 'POST', body: { email, password }, checkVersion: true })
       const me = await api<Me>('me')
       await enterApp(me)
       return null

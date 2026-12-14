@@ -11,8 +11,11 @@ export interface Env {
 
 export interface Session { userId: string; clinicId: string; email: string; name: string; role: string; mustChange: boolean; superadmin: boolean }
 
+/** Bump with every change the front end must match; pages from an older build reload themselves at sign-in. */
+export const API_VERSION = 4
+
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Sahaj-Version': String(API_VERSION), ...headers } })
 }
 
 export async function readJson(req: Request): Promise<Record<string, any> | null> {

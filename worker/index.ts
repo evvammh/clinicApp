@@ -15,7 +15,7 @@ import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH 
 import { deleteFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
 import { adminRoute, ownerSubscription, planFor } from './plans'
-import { audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
+import { API_VERSION, audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
 
 const KINDS = new Set(['patient', 'session', 'appointment', 'invoice'])
 const ROLES = new Set(['owner', 'physio', 'desk'])
@@ -45,7 +45,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (m !== 'GET' && !sameOrigin(req, url)) return json({ error: 'Blocked request.' }, 403)
 
-  if (p === '/api/health') return json({ ok: true, version: 4 })
+  if (p === '/api/health') return json({ ok: true, version: API_VERSION })
   if (p === '/api/login' && m === 'POST') return login(req, env)
   if (p === '/api/logout' && m === 'POST') return logout(req, env)
 

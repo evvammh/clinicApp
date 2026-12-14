@@ -6,13 +6,28 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+/** Must match API_VERSION in worker/util.ts. */
+export const CLIENT_VERSION = 4
+
+/** A page opened before an update talks to a newer server: reload once to get the new app. Only at boot and sign-in, never mid-work. */
+export function reloadIfOutdated(res: Response) {
+  const v = Number(res.headers.get('X-Sahaj-Version') ?? 0)
+  if (v > CLIENT_VERSION && sessionStorage.getItem('sahaj.reloadedFor') !== String(v)) {
+    sessionStorage.setItem('sahaj.reloadedFor', String(v))
+    location.reload()
+    return true
+  }
+  return false
+}
+
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; checkVersion?: boolean } = {}): Promise<T> {
   const res = await fetch('/api/' + path, {
     method: opts.method ?? 'GET',
     credentials: 'same-origin',
     headers: { 'X-Sahaj': '1', ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
+  if (opts.checkVersion && reloadIfOutdated(res)) await new Promise(() => {}) // the page is reloading
   const type = res.headers.get('Content-Type') ?? ''
   if (!type.includes('application/json')) throw new ApiError(res.status === 200 ? 404 : res.status, 'No API here')
   const data = await res.json().catch(() => ({}))
@@ -30,7 +45,7 @@ export interface Me {
 /** 'app' when signed in, 'login' when the API is there but nobody is signed in, 'demo' when there is no API (the hosted preview). */
 export async function detect(): Promise<{ mode: 'app' | 'login' | 'demo'; me?: Me }> {
   try {
-    const me = await api<Me>('me')
+    const me = await api<Me>('me', { checkVersion: true })
     return { mode: 'app', me }
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return { mode: 'login' }
