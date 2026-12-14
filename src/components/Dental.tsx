@@ -11,7 +11,7 @@ import {
 } from '../lib/dental'
 import { useApp, useRole } from '../lib/store'
 import { whatsappUrl } from '../lib/util'
-import { ChartLegend, ToothChart } from './ToothChart'
+import { ChartLegend, MouthChart, ToothChart } from './ToothChart'
 import { Badge, Button, Card, CardTitle, Chip, Input, Modal, Segmented, Stepper } from './ui'
 
 const pending = (tx: TxStep[]) => tx.filter((t) => t.done < t.sittings)
@@ -34,22 +34,29 @@ export function DentalCard({ p }: { p: Patient }) {
   const dentition = p.dentition ?? defaultDentition(p.age)
   const chart: Chart = p.teeth ?? {}
   const tx = p.tx ?? []
-  const [sel, setSel] = useState<string | null>(null)
+  // Several teeth can be selected; whatever is chosen applies to all of them
+  const [sel, setSel] = useState<string[]>([])
   const [share, setShare] = useState(false)
-  const st: ToothState = sel ? chart[sel] ?? {} : {}
+  const [view, setViewRaw] = useState<'mouth' | 'chart'>(() => { try { return localStorage.getItem('sahaj.toothView') === 'chart' ? 'chart' : 'mouth' } catch { return 'mouth' } })
+  const setView = (v: 'mouth' | 'chart') => { setViewRaw(v); try { localStorage.setItem('sahaj.toothView', v) } catch { /* private mode */ } }
+  const states = sel.map((f) => chart[f] ?? {})
+  const common = states.length && states.every((x) => x.c === states[0].c) ? states[0].c : undefined
+  const mixed = states.length > 1 && !states.every((x) => x.c === states[0].c)
 
-  const setTooth = (fdi: string, next: ToothState) => {
+  const setTeeth = (update: (fdi: string, cur: ToothState) => ToothState) => {
     const teeth = { ...chart }
-    if (next.c) teeth[fdi] = next
-    else delete teeth[fdi]
+    for (const f of sel) { const next = update(f, chart[f] ?? {}); if (next.c) teeth[f] = next; else delete teeth[f] }
     s.patchPatient(p.id, { teeth })
   }
-  const setCond = (c: CondKey | null) => setTooth(sel!, c ? { c, s: CONDS[c].surfaces ? (st.c === c ? st.s : undefined) : undefined } : {})
-  const toggleSurface = (k: Surface) => { const cur = st.s ?? []; setTooth(sel!, { ...st, s: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] }) }
-  const addStep = (proc: Proc, tooth?: string) => {
-    if (tx.some((t) => t.proc === proc.key && t.tooth === tooth && t.done < t.sittings)) { s.toast(`${proc.label}${tooth ? ` on ${tooth}` : ''} is already in the plan`); return }
-    s.patchPatient(p.id, { tx: [...tx, { id: 't_' + uidLite(), proc: proc.key, label: proc.label, tooth, price: priceFor(proc.key, s.clinic.prices), sittings: proc.sittings, done: 0 }] })
+  const setCond = (c: CondKey | null) => setTeeth((_, cur) => (c ? { c, s: CONDS[c].surfaces ? (cur.c === c ? cur.s : undefined) : undefined } : {}))
+  const hasSurface = (k: Surface) => states.length > 0 && states.every((x) => (x.s ?? []).includes(k))
+  const toggleSurface = (k: Surface) => { const on = hasSurface(k); setTeeth((_, cur) => ({ ...cur, s: on ? (cur.s ?? []).filter((x) => x !== k) : [...new Set([...(cur.s ?? []), k])] })) }
+  const addSteps = (proc: Proc, teeth: (string | undefined)[]) => {
+    const fresh = teeth.filter((tooth) => !tx.some((t) => t.proc === proc.key && t.tooth === tooth && t.done < t.sittings))
+    if (!fresh.length) { s.toast(`${proc.label} is already in the plan${teeth[0] ? ` for ${teeth.join(', ')}` : ''}`); return }
+    s.patchPatient(p.id, { tx: [...tx, ...fresh.map((tooth) => ({ id: 't_' + uidLite(), proc: proc.key, label: proc.label, tooth, price: priceFor(proc.key, s.clinic.prices), sittings: proc.sittings, done: 0 }))] })
   }
+  const toggleTooth = (f: string) => setSel(sel.includes(f) ? sel.filter((x) => x !== f) : [...sel, f])
   const setStep = (id: string, patch: Partial<TxStep>) => s.patchPatient(p.id, { tx: tx.map((t) => (t.id === id ? { ...t, ...patch } : t)) })
   const removeStep = (id: string) => { s.patchPatient(p.id, { tx: tx.filter((t) => t.id !== id) }); s.updateDraft({ txDone: (d.txDone ?? []).filter((x) => x !== id) }) }
   const toggleToday = (id: string) => { const cur = d.txDone ?? []; s.updateDraft({ txDone: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }) }
@@ -59,37 +66,55 @@ export function DentalCard({ p }: { p: Patient }) {
   return (
     <>
       <Card>
-        <CardTitle sub="Tap a tooth to mark it or plan treatment" right={<Segmented value={dentition} onChange={(v) => { s.patchPatient(p.id, { dentition: v }); setSel(null) }} options={[{ value: 'adult', label: 'Adult' }, { value: 'child', label: 'Child' }]} />}>Tooth chart</CardTitle>
-        <ToothChart chart={chart} dentition={dentition} planned={plannedTeeth(tx)} selected={sel} onSelect={(f) => setSel(sel === f ? null : f)} />
-        <div className="mt-3"><ChartLegend /></div>
-        {sel && (
-          <div className="mt-4 rounded-[18px] border border-accent/40 bg-accent/[.05] p-4 flex flex-col gap-3.5" role="region" aria-label={`Tooth ${sel}`}>
+        <CardTitle sub="Tap one or more teeth to mark them or plan treatment" right={<div className="flex flex-wrap gap-2 justify-end">
+          <Segmented value={view} onChange={setView} options={[{ value: 'mouth', label: 'Mouth' }, { value: 'chart', label: 'Chart' }]} />
+          <Segmented value={dentition} onChange={(v) => { s.patchPatient(p.id, { dentition: v }); setSel([]) }} options={[{ value: 'adult', label: 'Adult' }, { value: 'child', label: 'Child' }]} />
+        </div>}>Teeth</CardTitle>
+        <div className={view === 'mouth' ? 'grid lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-x-6 gap-y-4 items-start' : undefined}>
+        <div>
+          {view === 'mouth'
+            ? <MouthChart chart={chart} dentition={dentition} planned={plannedTeeth(tx)} selected={sel} onSelect={toggleTooth} />
+            : <ToothChart chart={chart} dentition={dentition} planned={plannedTeeth(tx)} selected={sel} onSelect={toggleTooth} />}
+          <div className="mt-3"><ChartLegend /></div>
+        </div>
+        {view === 'mouth' && sel.length === 0 && (
+          <div className="hidden lg:flex flex-col gap-2 rounded-[18px] border border-dashed border-line-2 p-5 text-[13.5px] text-ink-2 self-center">
+            <span className="text-[15px] font-semibold text-ink">Tap the teeth to start</span>
+            Tap one tooth, or several, to mark decay, fillings, root canals, crowns or missing teeth, and to add treatment to the plan.
+          </div>
+        )}
+        {sel.length > 0 && (
+          <div className={clsx('rounded-[18px] border border-accent/40 bg-accent/[.05] p-4 flex flex-col gap-3.5', view === 'chart' && 'mt-4')} role="region" aria-label="Selected teeth">
             <div className="flex items-center gap-3">
-              <span className="w-10 h-10 rounded-[12px] grad text-white font-bold flex items-center justify-center">{sel}</span>
-              <div className="flex-1"><div className="text-[15px] font-semibold capitalize">{toothName(sel)}</div><div className="text-[12.5px] text-ink-3">{st.c ? CONDS[st.c].label : 'Healthy'}</div></div>
-              <button type="button" aria-label="Close tooth" onClick={() => setSel(null)} className="w-9 h-9 rounded-full hover:bg-ink/[.06] flex items-center justify-center text-ink-3"><X size={17} /></button>
+              <div className="flex flex-wrap gap-1.5">{sel.map((f) => <span key={f} className="min-w-10 h-10 px-2 rounded-[12px] grad text-white font-bold flex items-center justify-center">{f}</span>)}</div>
+              <div className="flex-1 min-w-[140px]">
+                <div className="text-[15px] font-semibold capitalize">{sel.length === 1 ? toothName(sel[0]) : `${sel.length} teeth selected`}</div>
+                <div className="text-[12.5px] text-ink-3">{mixed ? 'Different conditions · choose one to set all' : common ? CONDS[common].label : 'Healthy'}{sel.length === 1 ? ' · tap more teeth to select them together' : ''}</div>
+              </div>
+              <button type="button" aria-label="Clear selection" onClick={() => setSel([])} className="w-9 h-9 rounded-full hover:bg-ink/[.06] flex items-center justify-center text-ink-3"><X size={17} /></button>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Chip on={!st.c} onClick={() => setCond(null)}>Healthy</Chip>
-              {COND_ORDER.map((k) => <Chip key={k} on={st.c === k} onClick={() => setCond(k)}><span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: CONDS[k].color }} />{CONDS[k].label}</span></Chip>)}
+              <Chip on={!mixed && !common} onClick={() => setCond(null)}>Healthy</Chip>
+              {COND_ORDER.map((k) => <Chip key={k} on={common === k} onClick={() => setCond(k)}><span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: CONDS[k].color }} />{CONDS[k].label}</span></Chip>)}
             </div>
-            {st.c && CONDS[st.c].surfaces && (
+            {common && CONDS[common].surfaces && (
               <div><div className="text-[12px] font-semibold text-ink-2 mb-1.5">Surfaces</div>
-                <div className="flex flex-wrap gap-2">{SURFACES.map((x) => <Chip key={x.k} on={(st.s ?? []).includes(x.k)} onClick={() => toggleSurface(x.k)}>{x.label}</Chip>)}</div></div>
+                <div className="flex flex-wrap gap-2">{SURFACES.map((x) => <Chip key={x.k} on={hasSurface(x.k)} onClick={() => toggleSurface(x.k)}>{x.label}</Chip>)}</div></div>
             )}
-            <div><div className="text-[12px] font-semibold text-ink-2 mb-1.5">Plan treatment on {sel}</div>
+            <div><div className="text-[12px] font-semibold text-ink-2 mb-1.5">Plan treatment on {sel.join(', ')}{sel.length > 1 ? ' (one step per tooth)' : ''}</div>
               <div className="flex flex-wrap gap-2">{PROCS.filter((x) => x.perTooth).map((x) => (
-                <button key={x.key} type="button" onClick={() => addStep(x, sel)} className="h-9 px-3 rounded-[10px] text-[13px] font-medium border bg-surface-2 border-line-2 hover:border-accent inline-flex items-center gap-1.5"><Plus size={14} />{x.label}<span className="text-ink-3 num">{rupees(priceFor(x.key, s.clinic.prices))}</span></button>
+                <button key={x.key} type="button" onClick={() => addSteps(x, sel)} className="h-9 px-3 rounded-[10px] text-[13px] font-medium border bg-surface-2 border-line-2 hover:border-accent inline-flex items-center gap-1.5"><Plus size={14} />{x.label}<span className="text-ink-3 num">{rupees(priceFor(x.key, s.clinic.prices))}{sel.length > 1 ? ' each' : ''}</span></button>
               ))}</div></div>
           </div>
         )}
+        </div>
       </Card>
 
       <Card>
         <CardTitle sub={tx.length ? `${tot.sittingsDone} of ${tot.sittings} sittings done · ${rupees(tot.done)} of ${rupees(tot.total)}` : 'Pick a tooth above, or add a full-mouth treatment'}
           right={tx.length > 0 && <Button size="sm" onClick={() => setShare(true)}><Smile size={15} />Send Smile plan</Button>}>Treatment plan</CardTitle>
         <div className="flex flex-wrap gap-2 mb-4">{PROCS.filter((x) => !x.perTooth).map((x) => (
-          <button key={x.key} type="button" onClick={() => addStep(x)} className="h-9 px-3 rounded-[10px] text-[13px] font-medium border bg-surface-2 border-line-2 hover:border-accent inline-flex items-center gap-1.5"><Plus size={14} />{x.label}</button>
+          <button key={x.key} type="button" onClick={() => addSteps(x, [undefined])} className="h-9 px-3 rounded-[10px] text-[13px] font-medium border bg-surface-2 border-line-2 hover:border-accent inline-flex items-center gap-1.5"><Plus size={14} />{x.label}</button>
         ))}</div>
         {tx.length > 0 && (
           <ul className="border border-line rounded-[18px] divide-y divide-line">
@@ -127,7 +152,8 @@ export function DentalOverview({ p }: { p: Patient }) {
   return (
     <Card>
       <CardTitle sub={tx.length ? `${tot.sittingsDone} of ${tot.sittings} sittings done` : 'No treatment planned yet'} right={clinical && tx.length > 0 && <Button size="sm" onClick={() => setShare(true)}><Smile size={15} />Send Smile plan</Button>}>Teeth and treatment</CardTitle>
-      <ToothChart chart={p.teeth ?? {}} dentition={p.dentition ?? defaultDentition(p.age)} planned={plannedTeeth(tx)} label={`${p.name}'s tooth chart`} />
+      <MouthChart chart={p.teeth ?? {}} dentition={p.dentition ?? defaultDentition(p.age)} planned={plannedTeeth(tx)} label={`${p.name}'s teeth`} />
+      <div className="mt-2"><ChartLegend /></div>
       {tx.length > 0 && (
         <>
           <div className="mt-4 h-2.5 rounded-full bg-ink/10 overflow-hidden"><div className="h-full grad rounded-full" style={{ width: `${tot.sittings ? (tot.sittingsDone / tot.sittings) * 100 : 0}%` }} /></div>

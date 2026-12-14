@@ -1,7 +1,7 @@
 // Tooth chart (odontogram): both jaws, FDI numbering, conditions per tooth and per surface,
 // and a glow on teeth that have planned treatment. Used on the visit screen, the patient page
 // and the patient's Smile plan page.
-import { type KeyboardEvent } from 'react'
+import { useId, type KeyboardEvent } from 'react'
 import { CONDS, COND_ORDER, ROWS, isUpper, kindOf, mesialRight, toothName, type Chart, type Dentition, type Surface, type ToothKind } from '../lib/dental'
 
 const COL = 40, GAP = 16, H = 300, VW = 16 * COL + GAP
@@ -38,10 +38,11 @@ function SurfaceBox({ x, y, upper, mesialOnRight, fill }: { x: number; y: number
 }
 
 export function ToothChart({ chart, dentition, planned = [], selected, onSelect, glowOrder, label = 'Tooth chart' }: {
-  chart: Chart; dentition: Dentition; planned?: string[]; selected?: string | null; onSelect?: (fdi: string) => void
+  chart: Chart; dentition: Dentition; planned?: string[]; selected?: string | string[] | null; onSelect?: (fdi: string) => void
   /** Smile plan page: planned teeth light up one after another in this order. */
   glowOrder?: string[]; label?: string
 }) {
+  const isSel = (f: string) => (Array.isArray(selected) ? selected.includes(f) : selected === f)
   const rows = ROWS[dentition]
   const n = rows.upper.length
   const x0 = (VW - (n * COL + GAP)) / 2
@@ -51,7 +52,7 @@ export function ToothChart({ chart, dentition, planned = [], selected, onSelect,
   const tooth = (fdi: string, i: number) => {
     const up = isUpper(fdi), x = xOf(i), st = chart[fdi] ?? {}, cond = st.c ? CONDS[st.c] : null
     const g = shape(kindOf(fdi))
-    const missing = st.c === 'missing', isPlanned = planned.includes(fdi), sel = selected === fdi
+    const missing = st.c === 'missing', isPlanned = planned.includes(fdi), sel = isSel(fdi)
     const order = glowOrder?.indexOf(fdi) ?? -1
     const crownFill = st.c === 'crown' ? 'url(#crownGold)' : st.c === 'implant' ? 'rgb(var(--surface))' : cond?.surfaces ? `${cond.color}22` : 'rgb(var(--surface))'
     const surf = (s: Surface) => (cond?.surfaces && ((st.s?.length ? st.s : ['O']) as Surface[]).includes(s) ? cond.color : missing ? 'transparent' : 'rgb(var(--surface))')
@@ -107,5 +108,105 @@ export function ChartLegend({ planned = true }: { planned?: boolean }) {
       {COND_ORDER.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: CONDS[k].color, opacity: k === 'missing' ? 0.6 : 1 }} />{CONDS[k].label}</span>)}
       {planned && <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_8px_rgb(var(--accent))]" />Treatment planned</span>}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------- mouth view
+// The two arches as you see them looking into an open mouth: upper arch on top (front teeth at the top),
+// lower arch below. Each tooth is seen from above, so its five surfaces are still there to mark.
+
+const FACTOR: Record<ToothKind, number> = { molar: 1.3, premolar: 0.98, canine: 0.92, incisor: 0.86 }
+const DEPTH: Record<ToothKind, number> = { molar: 0.94, premolar: 0.86, canine: 0.82, incisor: 0.56 }
+
+/** Points along an arch, spaced by true arc length so big molars get their room. */
+function archPlaces(teeth: string[], upper: boolean, cx: number, a: number, b: number, yEdge: number, T: number) {
+  const N = 600, ts: number[] = [], cum: number[] = [0]
+  for (let i = 0; i <= N; i++) ts.push(-T + (2 * T * i) / N)
+  for (let i = 1; i <= N; i++) { const t = (ts[i] + ts[i - 1]) / 2; cum.push(cum[i - 1] + Math.hypot(a * Math.cos(t), b * Math.sin(t)) * ((2 * T) / N)) }
+  const L = cum[N], w = teeth.map((f) => FACTOR[kindOf(f)]), total = w.reduce((x, y) => x + y, 0)
+  let acc = 0
+  return teeth.map((f, i) => {
+    const target = ((acc + w[i] / 2) / total) * L; acc += w[i]
+    let k = 1; while (k < N && cum[k] < target) k++
+    const t = ts[k - 1] + ((target - cum[k - 1]) / (cum[k] - cum[k - 1] || 1)) * (ts[k] - ts[k - 1])
+    const x = cx + a * Math.sin(t), y = upper ? yEdge + b * (1 - Math.cos(t)) : yEdge - b * (1 - Math.cos(t))
+    return { f, x, y, t, rot: upper ? (t * 180) / Math.PI : 180 - (t * 180) / Math.PI, wide: (L / total) * w[i] * 0.86 }
+  })
+}
+
+export function MouthChart({ chart, dentition, planned = [], selected, onSelect, glowOrder, label = 'Teeth in the mouth' }: {
+  chart: Chart; dentition: Dentition; planned?: string[]; selected?: string | string[] | null; onSelect?: (fdi: string) => void; glowOrder?: string[]; label?: string
+}) {
+  const uid = useId().replace(/:/g, '')
+  const child = dentition === 'child'
+  const VW = 480, VH = child ? 400 : 486, cx = VW / 2
+  const a = child ? 160 : 200, b = child ? 112 : 146, T = child ? 1.6 : 1.68, yTop = 40, yBot = VH - 40
+  const rows = ROWS[dentition]
+  const upper = archPlaces(rows.upper, true, cx, a, b, yTop, T)
+  const lower = archPlaces(rows.lower, false, cx, a, b, yBot, T)
+  const isSel = (f: string) => (Array.isArray(selected) ? selected.includes(f) : selected === f)
+  const key = (fdi: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect?.(fdi) } }
+  const gum = (ps: { x: number; y: number }[]) => 'M' + ps.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' L')
+
+  const tooth = ({ f, x, y, t, rot, wide }: ReturnType<typeof archPlaces>[number], up: boolean) => {
+    const kind = kindOf(f), w = wide, h = wide * DEPTH[kind], st = chart[f] ?? {}, cond = st.c ? CONDS[st.c] : null
+    const missing = st.c === 'missing', isPlanned = planned.includes(f), sel = isSel(f), order = glowOrder?.indexOf(f) ?? -1
+    const rx = Math.min(w, h) * (kind === 'molar' ? 0.32 : kind === 'premolar' ? 0.42 : 0.5)
+    const iw = w * (kind === 'incisor' ? 0.5 : 0.4), ih = h * (kind === 'incisor' ? 0.3 : 0.4)
+    const [W2, H2, I2, J2] = [w / 2, h / 2, iw / 2, ih / 2]
+    const mesialPlusX = [1, 3, 5, 7].includes(+f[0])
+    const fill = (sf: Surface) => (cond?.surfaces && ((st.s?.length ? st.s : ['O']) as Surface[]).includes(sf) ? cond.color : 'rgb(var(--surface))')
+    const out = up ? [Math.sin(t), -Math.cos(t)] : [Math.sin(t), Math.cos(t)]
+    const lab = h / 2 + 13
+    const name = `Tooth ${f}, ${toothName(f)}${cond ? `, ${cond.label.toLowerCase()}${cond.surfaces && st.s?.length ? ` (${st.s.join('')})` : ''}` : ''}${isPlanned ? ', treatment planned' : ''}`
+    const cp = `${uid}c${f}`
+    return (
+      <g key={f} role={onSelect ? 'button' : 'img'} aria-label={name} aria-pressed={onSelect ? sel : undefined} tabIndex={onSelect ? 0 : undefined}
+        onClick={onSelect ? () => onSelect(f) : undefined} onKeyDown={onSelect ? key(f) : undefined}
+        className={onSelect ? 'cursor-pointer outline-none [&:focus-visible_.ring]:stroke-[rgb(var(--accent))]' : undefined}
+        style={order >= 0 ? { animation: `toothIn .5s ${0.15 + order * 0.25}s both cubic-bezier(.2,.8,.2,1)` } : undefined}>
+        <circle cx={x} cy={y} r={Math.max(w, h) * 0.7} fill="transparent" />
+        {isPlanned && <ellipse cx={x} cy={y} rx={w * 0.85} ry={w * 0.85} fill="rgb(var(--accent) / .45)" filter={`url(#${uid}glow)`} style={{ animation: `toothGlow 2.2s ${order >= 0 ? 0.4 + order * 0.25 : 0}s ease-in-out infinite` }} />}
+        <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${sel ? 1.1 : 1})`} opacity={missing ? 0.45 : 1}>
+          <clipPath id={cp}><rect x={-W2} y={-H2} width={w} height={h} rx={rx} /></clipPath>
+          {missing ? <rect x={-W2} y={-H2} width={w} height={h} rx={rx} fill="none" stroke="rgb(var(--ink) / .5)" strokeWidth="1.4" strokeDasharray="3 3" />
+            : st.c === 'crown' ? <rect x={-W2} y={-H2} width={w} height={h} rx={rx} fill={`url(#${uid}gold)`} stroke="#b45309" strokeWidth="1.5" />
+            : (
+              <g clipPath={`url(#${cp})`} stroke="rgb(var(--ink) / .2)" strokeWidth=".8">
+                <path d={`M${-W2} ${-H2}H${W2}L${I2} ${-J2}H${-I2}Z`} fill={fill('B')} />
+                <path d={`M${-W2} ${H2}H${W2}L${I2} ${J2}H${-I2}Z`} fill={fill('L')} />
+                <path d={`M${W2} ${-H2}V${H2}L${I2} ${J2}V${-J2}Z`} fill={fill(mesialPlusX ? 'M' : 'D')} />
+                <path d={`M${-W2} ${-H2}V${H2}L${-I2} ${J2}V${-J2}Z`} fill={fill(mesialPlusX ? 'D' : 'M')} />
+                <rect x={-I2} y={-J2} width={iw} height={ih} fill={fill('O')} />
+              </g>
+            )}
+          {!missing && st.c !== 'crown' && <rect className="ring" x={-W2} y={-H2} width={w} height={h} rx={rx} fill="none" stroke={sel ? 'rgb(var(--accent))' : 'rgb(var(--ink) / .5)'} strokeWidth={sel ? 2.6 : 1.4} />}
+          {st.c === 'crown' && sel && <rect x={-W2 - 2} y={-H2 - 2} width={w + 4} height={h + 4} rx={rx + 2} fill="none" stroke="rgb(var(--accent))" strokeWidth="2.6" />}
+          {st.c === 'rct' && <g><circle r={Math.min(w, h) * 0.2} fill="#8b5cf6" /><circle r={Math.min(w, h) * 0.32} fill="none" stroke="#8b5cf6" strokeWidth="1.6" /></g>}
+          {st.c === 'implant' && <g stroke="#14b8a6" strokeWidth="2.2" strokeLinecap="round"><circle r={Math.min(w, h) * 0.3} fill="#14b8a633" /><line x1={-Math.min(w, h) * 0.2} x2={Math.min(w, h) * 0.2} /><line y1={-Math.min(w, h) * 0.2} y2={Math.min(w, h) * 0.2} /></g>}
+          {st.c === 'extract' && <g stroke="#dc2626" strokeWidth="3" strokeLinecap="round"><line x1={-W2} y1={-H2} x2={W2} y2={H2} /><line x1={W2} y1={-H2} x2={-W2} y2={H2} /></g>}
+        </g>
+        <text x={x + out[0] * lab} y={y + out[1] * lab + 4} textAnchor="middle" fontSize="11.5" fontWeight={sel || isPlanned ? 700 : 500} fill={sel || isPlanned ? 'rgb(var(--accent-ink))' : 'rgb(var(--ink) / .5)'}>{f}</text>
+      </g>
+    )
+  }
+
+  return (
+    <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full max-w-[460px] mx-auto block h-auto select-none" role="group" aria-label={label}>
+      <defs>
+        <linearGradient id={`${uid}gold`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fde68a" /><stop offset="1" stopColor="#f59e0b" /></linearGradient>
+        <filter id={`${uid}glow`} x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="6" /></filter>
+        <radialGradient id={`${uid}mouth`} cx=".5" cy=".5" r=".55"><stop offset="0" stopColor="rgb(244 114 182 / .10)" /><stop offset="1" stopColor="rgb(244 114 182 / 0)" /></radialGradient>
+      </defs>
+      <ellipse cx={cx} cy={VH / 2} rx={a * 0.9} ry={(yBot - yTop) / 2 - 20} fill={`url(#${uid}mouth)`} />
+      <path d={gum(upper)} fill="none" stroke="rgb(236 72 153 / .16)" strokeWidth={upper[0].wide * 1.55} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={gum(lower)} fill="none" stroke="rgb(236 72 153 / .16)" strokeWidth={lower[0].wide * 1.55} strokeLinecap="round" strokeLinejoin="round" />
+      <text x={cx} y={yTop + b * 0.62} textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing=".12em" fill="rgb(var(--ink) / .32)">UPPER</text>
+      <text x={cx} y={yBot - b * 0.62 + 4} textAnchor="middle" fontSize="11" fontWeight="600" letterSpacing=".12em" fill="rgb(var(--ink) / .32)">LOWER</text>
+      <text x="6" y={VH / 2 + 4} fontSize="12" fontWeight="700" fill="rgb(var(--ink) / .3)">R</text>
+      <text x={VW - 6} y={VH / 2 + 4} fontSize="12" fontWeight="700" fill="rgb(var(--ink) / .3)" textAnchor="end">L</text>
+      {upper.map((q) => tooth(q, true))}
+      {lower.map((q) => tooth(q, false))}
+    </svg>
   )
 }

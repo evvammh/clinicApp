@@ -404,27 +404,38 @@ with sync_playwright() as p:
         nd.get_by_label('Mobile number').press_sequentially('9812300011'); nd.get_by_label('Full name').press_sequentially('Aarav Sharma')
         nd.get_by_role('button', name='Male', exact=True).click(); nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
         dp.get_by_role('button', name='Start visit now').click()
-        expect(dp.get_by_text('Tooth chart')).to_be_visible(timeout=10000)
+        expect(dp.get_by_role('button', name=re.compile('^Tooth 36,'))).to_be_visible(timeout=10000)
+        # two teeth at once: decay on the same surfaces and a root canal each
         dp.get_by_role('button', name=re.compile('^Tooth 36,')).click()
-        tp = dp.get_by_role('region', name='Tooth 36')
-        expect(tp).to_contain_text('lower left first molar')
+        dp.get_by_role('button', name=re.compile('^Tooth 37,')).click()
+        tp = dp.get_by_role('region', name='Selected teeth')
+        expect(tp).to_contain_text('2 teeth selected')
         tp.get_by_role('button', name='Decay').click()
         tp.get_by_role('button', name='Biting (O)').click(); tp.get_by_role('button', name='Back side (D)').click()
         tp.get_by_role('button', name=re.compile('^Root canal treatment')).click()
+        expect(dp.get_by_label('Price for Root canal treatment · 37')).to_be_visible()
+        dp.get_by_role('button', name=re.compile('^Tooth 37,')).click()   # deselect 37
+        expect(tp).to_contain_text('lower left first molar')
         tp.get_by_role('button', name=re.compile(r'^Crown \(zirconia\)')).click()
+        tp.get_by_role('button', name='Clear selection').click()
         dp.get_by_role('button', name=re.compile('^Tooth 48,')).click()
-        tp = dp.get_by_role('region', name='Tooth 48')
+        tp = dp.get_by_role('region', name='Selected teeth')
         tp.get_by_role('button', name='To extract').click(); tp.get_by_role('button', name=re.compile('^Wisdom tooth removal')).click()
         dp.get_by_role('button', name='Scaling & polishing').click()
         expect(dp.get_by_role('button', name=re.compile('^Tooth 36,'))).to_have_attribute('aria-label', re.compile(r'decay \(OD\), treatment planned'))
+        expect(dp.get_by_role('button', name=re.compile('^Tooth 37,'))).to_have_attribute('aria-label', re.compile(r'decay \(OD\), treatment planned'))
         dp.get_by_label('Price for Root canal treatment · 36').fill('5000')
         steps = dp.locator('li').filter(has=dp.get_by_role('button', name='Done today'))
-        dp.locator('li', has_text='Root canal treatment').get_by_role('button', name='Done today').click()
+        dp.locator('li').filter(has=dp.get_by_label('Price for Root canal treatment · 36')).get_by_role('button', name='Done today').click()
         dp.locator('li', has_text='Scaling & polishing').get_by_role('button', name='Done today').click()
         expect(dp.locator('div', has=dp.get_by_text('Billed today:', exact=True)).last).to_contain_text('Root canal treatment · 36 (sitting 1 of 3) ₹1,667')
         expect(dp.get_by_role('article', name='Prescription')).to_contain_text('Treatment today')
         dp.get_by_role('button', name=re.compile('^Tooth 36,')).scroll_into_view_if_needed()
+        dp.screenshot(path='tests/shots/dental-mouth.png', full_page=True)
+        dp.get_by_role('radio', name='Chart').or_(dp.get_by_role('button', name='Chart', exact=True)).first.click()
+        expect(dp.get_by_role('button', name=re.compile('^Tooth 37,'))).to_have_attribute('aria-label', re.compile(r'decay \(OD\)'))
         dp.screenshot(path='tests/shots/dental-chart.png', full_page=True)
+        dp.get_by_role('radio', name='Mouth').or_(dp.get_by_role('button', name='Mouth', exact=True)).first.click()
         dp.get_by_role('button', name='Finish visit and bill').click()
         co = dp.get_by_role('dialog', name=re.compile('^Finish visit'))
         expect(co).to_contain_text('₹1,667'); expect(co).not_to_contain_text('Consultation')
@@ -433,9 +444,9 @@ with sync_playwright() as p:
         dp.wait_for_timeout(2000)
         data = call(dp, 'GET', 'data')['body']
         pat = data['patient'][0]
-        assert pat['teeth']['36'] == {'c': 'caries', 's': ['O', 'D']} and pat['teeth']['48']['c'] == 'extract', pat.get('teeth')
-        tx = {t['proc']: t for t in pat['tx']}
-        assert tx['rct']['done'] == 1 and tx['rct']['price'] == 5000 and tx['scaling']['done'] == 1 and tx['zirconia']['done'] == 0 and len(tx) == 4, pat['tx']
+        assert pat['teeth']['36'] == {'c': 'caries', 's': ['O', 'D']} and pat['teeth']['37'] == {'c': 'caries', 's': ['O', 'D']} and pat['teeth']['48']['c'] == 'extract', pat.get('teeth')
+        tx = {(t['proc'], t.get('tooth')): t for t in pat['tx']}
+        assert len(pat['tx']) == 5 and tx[('rct', '36')]['done'] == 1 and tx[('rct', '36')]['price'] == 5000 and tx[('rct', '37')]['done'] == 0 and tx[('scaling', None)]['done'] == 1 and tx[('zirconia', '36')]['done'] == 0, pat['tx']
         assert data['invoice'][0]['total'] == 3167 and data['session'][0]['txDone'][0]['amount'] in (1667, 1500), data['invoice'][0]
         # X-ray: upload, mark up, save a marked copy
         dp.goto(BASE + '/#patients'); dp.get_by_text('Aarav Sharma').first.click()
@@ -465,18 +476,18 @@ with sync_playwright() as p:
         wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
-        assert 'Root canal treatment · 36' in url and 'Total: ₹22,000' in url, url[:500]
+        assert 'Root canal treatment · 36' in url and 'Total: ₹26,500' in url, url[:500]
         pc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pp = pc.new_page()
         pp.on('pageerror', lambda e: errors.append('smile: ' + str(e)))
         pp.goto(BASE + '/?plan=' + tok)
         expect(pp.get_by_role('heading', name='Your smile plan')).to_be_visible(timeout=15000)
-        for t in ['Root canal treatment', 'Tooth 36 · lower left first molar', 'infection inside the tooth', 'Wisdom tooth removal', '₹22,000', '1 of 3 visits done']: expect(pp.get_by_text(t, exact=False).first).to_be_visible()
+        for t in ['Root canal treatment', 'Tooth 36 · lower left first molar', 'infection inside the tooth', 'Wisdom tooth removal', '₹26,500', '1 of 3 visits done']: expect(pp.get_by_text(t, exact=False).first).to_be_visible()
         expect(pp.get_by_role('button', name=re.compile('^Tooth 36|Tooth 36')).or_(pp.get_by_role('img', name=re.compile('^Tooth 36,')))).to_have_count(1)
         pp.wait_for_timeout(1500)
         assert pp.locator('img[src*="/files/"]').first.evaluate('i => i.complete && i.naturalWidth > 0'), 'marked X-ray did not load'
         pp.screenshot(path='tests/shots/dental-smile.png', full_page=True)
         pp.get_by_role('radio', name='हिंदी').or_(pp.get_by_role('button', name='हिंदी')).first.click()
-        expect(pp.get_by_text('रूट कैनाल ट्रीटमेंट')).to_be_visible()
+        expect(pp.get_by_text('रूट कैनाल ट्रीटमेंट').first).to_be_visible()
         st_ = pp.evaluate("async ([t, f]) => (await fetch(`/api/p/${t}/files/${f}`)).status", [tok, orig['id']]); assert st_ == 404, 'an image not chosen was reachable from the link'
         st_ = pp.evaluate("async ([t, f]) => (await fetch(`/api/p/${t}/files/${f}`)).status", [tok, marked['id']]); assert st_ == 200
         pc.close(); dc.close()

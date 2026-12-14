@@ -3,7 +3,7 @@ import { Check, MessageCircle, Phone, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ToothChart } from '../components/ToothChart'
+import { MouthChart } from '../components/ToothChart'
 import { Ring, Segmented } from '../components/ui'
 import { rupees } from '../lib/data'
 import { CONDS, PROC_HI, planTotals, procOf, stepValueDone, toothName, type Chart, type CondKey, type Dentition, type TxStep } from '../lib/dental'
@@ -52,7 +52,7 @@ export function SmilePlan({ plan, token }: { plan: SmileData; token: string }) {
         <section className="rounded-[24px] bg-surface shadow-card border border-line p-4">
           <h2 className="text-[17px] font-semibold">{t.teeth}</h2>
           <p className="text-[13px] text-ink-3 mb-2">{t.teethSub}</p>
-          <ToothChart chart={plan.teeth} dentition={plan.dentition} planned={order} glowOrder={order} label={t.teeth} />
+          <MouthChart chart={plan.teeth} dentition={plan.dentition} planned={order} glowOrder={order} label={t.teeth} />
           {present.length > 0 && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-3">{present.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: CONDS[k].color }} />{CONDS[k].label}</span>)}</div>}
         </section>
 
