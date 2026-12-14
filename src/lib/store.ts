@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { PlanSummary } from './plans'
 import { api, detect, uid, type Me } from './api'
 import { buildSample, isSample } from './sample'
 import { withDr } from './util'
@@ -37,12 +38,17 @@ export interface Celebration { patientId: string; name: string; used?: number; t
 
 export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 
-export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app'
+export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app' | 'admin'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
 interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
+  plan: PlanSummary | null
+  renewOpen: boolean
+  setRenew: (o: boolean) => void
+  /** True (and shows how to renew) when the plan has ended and the app is read-only. */
+  blocked: () => boolean
   files: FileMeta[]
   reminders: Record<string, ReminderRow>
   whatsapp: boolean
@@ -167,6 +173,14 @@ function assemble(data: { patient: Patient[]; session: (SessionRecord & { patien
 
 export const useApp = create<State>((set, get) => ({
   mode: 'loading',
+  plan: null,
+  renewOpen: false,
+  setRenew: (o) => set({ renewOpen: o }),
+  blocked: () => {
+    const s = get()
+    if (s.mode === 'app' && s.plan?.state === 'readonly') { set({ renewOpen: true, paletteOpen: false }); return true }
+    return false
+  },
   files: [],
   reminders: {},
   whatsapp: false,
@@ -196,7 +210,7 @@ export const useApp = create<State>((set, get) => ({
     try { await api('logout', { method: 'POST' }) } catch { /* signed out locally anyway */ }
     stopSync(true)
     try { localStorage.removeItem('sahaj.lastUser') } catch { /* ignore */ }
-    set({ mode: 'login', user: null, patients: [], appointments: [], invoices: [], draft: null, patientId: null })
+    set({ mode: 'login', user: null, plan: null, patients: [], appointments: [], invoices: [], draft: null, patientId: null })
   },
   setPassword: async (current, next) => {
     try {
@@ -227,6 +241,7 @@ export const useApp = create<State>((set, get) => ({
     get().go('today')
   },
   startWalkIn: (patientId) => {
+    if (get().blocked()) return
     const s = get()
     const now = new Date()
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -295,8 +310,8 @@ export const useApp = create<State>((set, get) => ({
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   setPalette: (o) => set({ paletteOpen: o }),
-  setBook: (o) => set({ bookOpen: o }),
-  setNewPatient: (o) => set({ newPatientOpen: o }),
+  setBook: (o) => { if (o && get().blocked()) return; set({ bookOpen: o }) },
+  setNewPatient: (o) => { if (o && get().blocked()) return; set({ newPatientOpen: o }) },
   setPlugin: (k, v) => set({ aiPlugins: { ...get().aiPlugins, [k]: v } }),
 
   markArrived: (apptId) => {
@@ -305,6 +320,7 @@ export const useApp = create<State>((set, get) => ({
     get().toast('Marked as arrived')
   },
   startSession: (apptId) => {
+    if (get().blocked()) return
     const s = get()
     const a = s.appointments.find((x) => x.id === apptId)
     if (!a) return
@@ -335,7 +351,7 @@ export const useApp = create<State>((set, get) => ({
     const d = get().draft
     if (d) set({ draft: { ...d, exercises: d.exercises.map((e) => (e.id === id ? { ...e, freq: order[(order.indexOf(e.freq) + 1) % 3] } : e)) } })
   },
-  openCheckout: (o) => set({ checkoutOpen: o }),
+  openCheckout: (o) => { if (o && get().blocked()) return; set({ checkoutOpen: o }) },
   completeSession: (mode, sellPkgId) => {
     const s = get()
     const d = s.draft
@@ -390,6 +406,7 @@ export const useApp = create<State>((set, get) => ({
     return id
   },
   collectDue: (invId, mode) => {
+    if (get().blocked()) return
     set({ invoices: get().invoices.map((i) => (i.id === invId ? { ...i, status: 'paid', mode } : i)) })
     const inv = get().invoices.find((i) => i.id === invId)
     if (inv) set({ patients: get().patients.map((p) => (p.id === inv.patientId ? { ...p, balance: 0 } : p)) })
@@ -402,6 +419,7 @@ async function enterApp(me: Me) {
   const set = useApp.setState
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
+  if (me.user.superadmin) { set({ mode: 'admin', user: me.user }); return }
   const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
   const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
   const a = assemble(data)
@@ -416,6 +434,7 @@ async function enterApp(me: Me) {
     fee: d.fee ?? CLINIC_TYPES.physio.fee,
     patients: a.patients, appointments: a.appointments, invoices: a.invoices,
     whatsapp: !!me.whatsapp,
+    plan: me.plan ?? null,
     files: data.file ?? [], reminders: Object.fromEntries((data.reminders ?? []).map((r) => [r.appointment_id, r])),
     patientId: (a.patients.find((p) => p.id === 'sample_meena') ?? a.patients[0])?.id ?? null, draft: null, offline: false,
   })

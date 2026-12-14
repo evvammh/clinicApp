@@ -9,7 +9,7 @@ export interface Env {
   WA_API_VERSION?: string // default "v26.0"
 }
 
-export interface Session { userId: string; clinicId: string; email: string; name: string; role: string; mustChange: boolean }
+export interface Session { userId: string; clinicId: string; email: string; name: string; role: string; mustChange: boolean; superadmin: boolean }
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })

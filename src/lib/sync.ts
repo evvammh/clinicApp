@@ -64,6 +64,17 @@ async function flush() {
     if (e instanceof ApiError && e.status === 401) {
       useApp.getState().toast('Your sign-in expired. Please sign in again; unsaved changes are kept.', 'info')
       useApp.setState({ mode: 'login' })
+    } else if (e instanceof ApiError && e.status === 402) {
+      // Plan ended: keep every change on this device; it uploads once the plan is renewed
+      const st = useApp.getState()
+      if (st.plan?.state !== 'readonly') {
+        useApp.setState({ plan: { ...(st.plan ?? { validUntil: null, daysLeft: null, graceEnds: null, trial: false }), state: 'readonly' } })
+        st.toast('Your plan has ended. Changes are kept on this device until it is renewed.', 'info')
+      }
+      useApp.setState({ sync: { state: 'saving', queued: queue.length } })
+      if (retry) clearTimeout(retry)
+      retry = setTimeout(() => void flush(), 60_000)
+      return
     } else if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
       // a bad record would block the queue forever: drop it and tell the user
       console.error('dropped change', queue[0], e)

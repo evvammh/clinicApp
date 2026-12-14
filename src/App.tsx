@@ -16,6 +16,8 @@ import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
 import { Settings } from './pages/Settings'
+import { Admin } from './pages/Admin'
+import { RenewDialog } from './components/Plan'
 import { Today } from './pages/Today'
 
 export default function App() {
@@ -41,6 +43,7 @@ export default function App() {
   if (mode === 'loading') return <Splash />
   if (mode === 'login') return <Login />
   if (mode === 'password') return <SetPassword />
+  if (mode === 'admin') return <Admin />
   if (view === 'onboarding' && mode === 'demo') return <Onboarding />
 
   return (
@@ -63,6 +66,7 @@ export default function App() {
       <BookDialog />
       <NewPatientDialog />
       <Celebration />
+      <RenewDialog />
     </>
   )
 }

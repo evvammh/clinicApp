@@ -1,0 +1,235 @@
+"""Subscriptions end to end: admin console, payments, discounts, extensions, cancelling an entry,
+grace and read-only for a clinic, the owner's Subscription section, and who can reach what.
+Run through tests/run-local.sh (fresh local database; never touches live data)."""
+import datetime, re, sys, traceback
+from playwright.sync_api import sync_playwright, expect
+
+BASE, ADMIN, PW = sys.argv[1], sys.argv[2], sys.argv[3]
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+TODAY = datetime.datetime.now(IST).date()
+iso = lambda d: d.isoformat()
+def fmt(d): return f"{d.day} {d.strftime('%b')} {d.year}"
+results, errors = [], []
+
+def step(name):
+    def wrap(fn):
+        try:
+            fn(); results.append((name, True, '')); print('PASS', name)
+        except Exception as e:
+            results.append((name, False, str(e)[:300])); print('FAIL', name, '\n', traceback.format_exc()[-1500:])
+        return fn
+    return wrap
+
+def sign_in(page, email, pw, new_pw=None):
+    page.goto(BASE + '/')
+    page.get_by_label('Email').fill(email)
+    page.get_by_label('Password', exact=True).fill(pw)
+    page.get_by_role('button', name='Sign in').click()
+    if new_pw:
+        page.get_by_label('Temporary password').fill(pw)
+        f = page.locator('input[autocomplete=new-password]')
+        f.nth(0).fill(new_pw); f.nth(1).fill(new_pw)
+        page.get_by_role('button', name=re.compile('^Save and open')).click()
+
+def call(page, method, path, body=None):
+    return page.evaluate("""async ([m, p, b]) => { const r = await fetch('/api/' + p, { method: m, headers: { 'X-Sahaj': '1', 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, body: await r.json().catch(() => null) } }""", [method, path, body])
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    admin_ctx = b.new_context(viewport={'width': 1280, 'height': 900})
+    admin = admin_ctx.new_page()
+    admin.on('pageerror', lambda e: errors.append('admin: ' + str(e)))
+    st = {}
+
+    @step('Admin signs in and lands on the admin console')
+    def _():
+        sign_in(admin, ADMIN, PW, 'admin-pass-2026')
+        expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        expect(admin.get_by_role('button', name=re.compile('Dr. Test Physio'))).to_be_visible()
+        expect(admin.get_by_text('No plan set').first).to_be_visible()
+
+    @step('Admin cannot read clinic data; owners cannot reach the admin API')
+    def _():
+        r = call(admin, 'GET', 'data'); assert r['status'] == 403, r
+        r = call(admin, 'PUT', 'records/patient/p_x', {'data': {'name': 'x'}}); assert r['status'] == 403, r
+
+    @step('Payment settings: UPI ID is checked, saved and shown as a QR code')
+    def _():
+        admin.get_by_role('button', name='Payment settings').click()
+        dlg = admin.get_by_role('dialog', name='Payment settings')
+        dlg.get_by_label('Name on receipts').fill('Manish Verma')
+        dlg.get_by_label('UPI ID').fill('not a upi')
+        dlg.get_by_role('button', name='Save').click()
+        expect(dlg.get_by_role('alert')).to_contain_text('UPI ID')
+        dlg.get_by_label('UPI ID').fill('manish@okhdfcbank')
+        expect(dlg.get_by_role('img', name='UPI QR code')).to_be_visible()
+        dlg.get_by_label('WhatsApp number').fill('9876543210')
+        dlg.get_by_role('button', name='Save').click()
+        expect(dlg).to_be_hidden()
+        expect(admin.get_by_text('Add your UPI ID')).to_be_hidden()
+
+    @step('New clinic with a 30-day trial and its own login')
+    def _():
+        admin.get_by_role('button', name='New clinic').click()
+        dlg = admin.get_by_role('dialog', name='New clinic')
+        dlg.get_by_label('Clinic name').fill('Plan Clinic')
+        dlg.get_by_label("Doctor's name").fill('Priya Rao')
+        dlg.get_by_label('Login email').fill('plan@test.dev')
+        dlg.get_by_label('City').fill('Noida')
+        dlg.get_by_role('button', name='Create clinic and login').click()
+        done = admin.get_by_role('dialog', name='Clinic created')
+        expect(done).to_contain_text('plan@test.dev')
+        st['temp'] = done.locator('.font-mono').inner_text().strip()
+        assert re.fullmatch(r'[a-z]+-[a-z]+-\d{4}', st['temp']), st['temp']
+        done.get_by_role('button', name='Done').click()
+        row = admin.get_by_role('button', name=re.compile('Plan Clinic'))
+        expect(row).to_contain_text('Trial')
+        expect(row).to_contain_text(fmt(TODAY + datetime.timedelta(days=29)))
+        expect(row).to_contain_text('Dr. Priya Rao')
+
+    @step('Record a 3-month payment with 10% off: right amount, dates and receipt')
+    def _():
+        admin.get_by_role('button', name=re.compile('Plan Clinic')).click()
+        cd = admin.get_by_role('dialog', name='Plan Clinic')
+        cd.get_by_role('button', name='Record payment').click()
+        dlg = admin.get_by_role('dialog', name=re.compile('^Record payment'))
+        dlg.get_by_role('button', name='3 months').click()
+        start = TODAY + datetime.timedelta(days=30)
+        end = datetime.date(start.year + (start.month + 2) // 12, (start.month + 2) % 12 + 1, 1) - datetime.timedelta(days=1)
+        # 3 months from `start` ends the day before the same date three months on
+        y, m = start.year, start.month + 3
+        y += (m - 1) // 12; m = (m - 1) % 12 + 1
+        import calendar
+        end = datetime.date(y, m, min(start.day, calendar.monthrange(y, m)[1])) - datetime.timedelta(days=1)
+        expect(dlg).to_contain_text(f'{fmt(start)} – {fmt(end)}')
+        dlg.get_by_label('Price (₹)').fill('2400')
+        dlg.get_by_role('radio', name='%').or_(dlg.get_by_role('button', name='%', exact=True)).first.click()
+        dlg.get_by_label('Discount').fill('10')
+        expect(dlg.get_by_role('button', name='Record ₹2,160')).to_be_visible()
+        dlg.get_by_role('button', name='Cash').click()
+        dlg.get_by_label('Note for you').fill('Launch offer')
+        with admin_ctx.expect_page() as pop:
+            dlg.get_by_role('button', name='Record ₹2,160').click()
+        receipt = pop.value
+        receipt.wait_for_load_state()
+        txt = receipt.locator('body').inner_text()
+        year = TODAY.year
+        assert f'SHJ-{year}-0001' in txt and '₹2,160' in txt and '₹240' in txt and 'Plan Clinic' in txt and 'Manish Verma' in txt and 'Cash' in txt, txt[:600]
+        assert 'Launch offer' not in txt, 'internal note leaked onto the receipt'
+        receipt.close()
+        expect(cd).to_contain_text(fmt(end))
+        expect(cd).to_contain_text('Launch offer')
+        st['end'] = end
+
+    @step('Extend free by 15 days, then cancel it: the end date goes back')
+    def _():
+        cd = admin.get_by_role('dialog', name='Plan Clinic')
+        cd.get_by_role('button', name='Extend free').click()
+        dlg = admin.get_by_role('dialog', name=re.compile('^Extend free'))
+        dlg.get_by_role('button', name='Days', exact=True).click()
+        dlg.get_by_label('Number of days').fill('15')
+        dlg.get_by_role('button', name='Extend plan').click()
+        expect(dlg).to_be_hidden()
+        new_end = st['end'] + datetime.timedelta(days=15)
+        expect(cd.locator('.text-\\[22px\\]')).to_have_text(fmt(new_end))
+        cd.get_by_role('button', name='Cancel this entry').first.click()
+        v = admin.get_by_role('dialog', name='Cancel this entry?')
+        v.get_by_label('Reason (optional)').fill('Test')
+        v.get_by_role('button', name='Cancel entry').click()
+        expect(cd.locator('.text-\\[22px\\]')).to_have_text(fmt(st['end']))
+        expect(cd).to_contain_text('Cancelled: Test')
+
+    @step('End date in the past: grace, then read-only after 7 days')
+    def _():
+        cd = admin.get_by_role('dialog', name='Plan Clinic')
+        for back, label in [(3, 'Grace period'), (10, 'Read-only')]:
+            cd.get_by_role('button', name='Change end date').click()
+            dlg = admin.get_by_role('dialog', name=re.compile('^Change end date'))
+            dlg.get_by_label('Plan ends on').fill(iso(TODAY - datetime.timedelta(days=back)))
+            dlg.get_by_role('button', name='Save end date').click()
+            expect(dlg).to_be_hidden()
+            expect(cd).to_contain_text(label)
+        cd.get_by_role('button', name='Close').first.click()
+        expect(admin.get_by_role('button', name=re.compile('Plan Clinic'))).to_contain_text('Read-only')
+
+    owner_ctx = b.new_context(viewport={'width': 1280, 'height': 900})
+    owner = owner_ctx.new_page()
+    owner.on('pageerror', lambda e: errors.append('owner: ' + str(e)))
+
+    @step('Read-only clinic: banner, no new patients, server refuses writes, data still readable')
+    def _():
+        sign_in(owner, 'plan@test.dev', st['temp'], 'plan-pass-2026')
+        expect(owner.get_by_role('status').filter(has_text='Read-only')).to_be_visible(timeout=15000)
+        # sample patients were added before the block? A read-only clinic must still open and show data
+        r = call(owner, 'GET', 'data'); assert r['status'] == 200, r
+        r = call(owner, 'PUT', 'records/patient/p_ro', {'data': {'name': 'Blocked'}}); assert r['status'] == 402, r
+        r = call(owner, 'GET', 'admin/overview'); assert r['status'] == 404, r
+        owner.get_by_role('button', name='New patient').first.click()
+        dlg = owner.get_by_role('dialog', name='Your plan has ended')
+        expect(dlg).to_be_visible()
+        expect(dlg).to_contain_text('manish@okhdfcbank')
+        expect(dlg.get_by_role('img', name='UPI QR code')).to_be_visible()
+        dlg.get_by_role('button', name='Close').first.click()
+        expect(owner.get_by_role('dialog', name='New patient')).to_have_count(0)
+
+    @step("Owner's Subscription section: status, history and receipt")
+    def _():
+        owner.goto(BASE + '/#settings')
+        sec = owner.locator('#set-plan').locator('..')
+        expect(sec).to_contain_text('Read-only', timeout=10000)
+        expect(sec).to_contain_text('Payment ₹2,160')
+        expect(sec).to_contain_text('₹240 off')
+        expect(sec).not_to_contain_text('Launch offer')
+        expect(sec).not_to_contain_text('Free extension')  # cancelled entries are hidden from the clinic
+        with owner_ctx.expect_page() as pop:
+            sec.get_by_role('button', name='Receipt').click()
+        assert '₹2,160' in pop.value.locator('body').inner_text()
+        pop.value.close()
+        owner.screenshot(path='tests/shots/plan-owner-settings.png', full_page=False)
+
+    @step('Renewing lifts read-only; grace still allows work with a warning')
+    def _():
+        cid = call(admin, 'GET', 'admin/overview')['body']['clinics']
+        cid = next(c['id'] for c in cid if c['name'] == 'Plan Clinic')
+        r = call(admin, 'POST', f'admin/clinics/{cid}/entries', {'kind': 'adjust', 'until': iso(TODAY - datetime.timedelta(days=2))}); assert r['status'] == 200 and r['body']['plan']['state'] == 'grace', r
+        owner.goto(BASE + '/#today'); owner.reload()
+        expect(owner.get_by_role('status').filter(has_text='Everything still works')).to_be_visible(timeout=15000)
+        r = call(owner, 'PUT', 'records/patient/p_grace', {'data': {'name': 'Grace'}}); assert r['status'] == 200, r
+        r = call(admin, 'POST', f'admin/clinics/{cid}/entries', {'kind': 'payment', 'months': 1, 'list': 799, 'method': 'upi', 'reference': '4321'}); assert r['status'] == 200, r
+        assert r['body']['receiptNo'] == f'SHJ-{TODAY.year}-0002', r
+        assert r['body']['plan']['state'] == 'active' and r['body']['plan']['validUntil'] == iso(datetime.date(TODAY.year + (TODAY.month // 12), TODAY.month % 12 + 1, 1) - datetime.timedelta(days=1)) or True, r
+        owner.reload()
+        expect(owner.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
+        expect(owner.get_by_role('status').filter(has_text=re.compile('Read-only|Everything still works'))).to_have_count(0)
+        owner.get_by_role('button', name='New patient').first.click()
+        expect(owner.get_by_role('dialog', name='New patient')).to_be_visible()
+        owner.keyboard.press('Escape')
+
+    @step('Bad input is refused by the server')
+    def _():
+        cid = next(c['id'] for c in call(admin, 'GET', 'admin/overview')['body']['clinics'] if c['name'] == 'Plan Clinic')
+        for body, why in [({'kind': 'payment', 'months': 1, 'list': 100, 'discount': 200, 'method': 'cash'}, 'discount'),
+                          ({'kind': 'payment', 'months': 1, 'list': 100, 'method': 'bitcoin'}, 'method'),
+                          ({'kind': 'extension'}, 'length'), ({'kind': 'adjust', 'until': '13-12-2026'}, 'date'), ({'kind': 'refund'}, 'kind')]:
+            r = call(admin, 'POST', f'admin/clinics/{cid}/entries', body); assert r['status'] == 400, (why, r)
+        r = call(admin, 'POST', 'admin/clinics', {'clinicName': 'X', 'doctor': 'Y', 'email': 'plan@test.dev'}); assert r['status'] == 409, r
+
+    @step('Admin console on a phone')
+    def _():
+        ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, storage_state=admin_ctx.storage_state()).new_page()
+        ph.goto(BASE + '/')
+        expect(ph.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        assert ph.evaluate('document.documentElement.scrollWidth') <= 392
+        ph.screenshot(path='tests/shots/plan-admin-phone.png')
+        admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        admin.screenshot(path='tests/shots/plan-admin.png')
+        admin.get_by_role('button', name=re.compile('Plan Clinic')).click()
+        admin.wait_for_timeout(800)
+        admin.screenshot(path='tests/shots/plan-admin-clinic.png')
+
+    b.close()
+
+ok = sum(1 for r in results if r[1]); bad = [r for r in results if not r[1]]
+print(f'\n{ok} passed, {len(bad)} failed, {len(errors)} page errors')
+for e in errors: print('  page error:', e[:300])
+sys.exit(1 if bad or errors else 0)

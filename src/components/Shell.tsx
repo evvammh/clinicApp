@@ -6,6 +6,7 @@ import { CLINIC_TYPES } from '../lib/data'
 import { useApp, useRole, type View } from '../lib/store'
 import { Logo, TypeIcon } from './Art'
 import { Avatar, Ring, spring } from './ui'
+import { PlanBanner } from './Plan'
 
 const NAV: { view: View; label: string; icon: typeof LayoutGrid }[] = [
   { view: 'today', label: 'Today', icon: LayoutGrid },
@@ -94,7 +95,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <div className="flex-1 min-w-0 flex flex-col relative z-10">
         <TopBar />
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-2 pb-32 lg:pb-12 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-2 pb-32 lg:pb-12 max-w-[1440px] w-full mx-auto"><PlanBanner />{children}</main>
       </div>
 
       <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 glass border border-line/80 rounded-[24px] shadow-pop flex p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]" aria-label="Main">

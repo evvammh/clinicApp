@@ -14,6 +14,7 @@
 import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
 import { deleteFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
+import { adminRoute, ownerSubscription, planFor } from './plans'
 import { audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
 
 const KINDS = new Set(['patient', 'session', 'appointment', 'invoice'])
@@ -44,7 +45,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (m !== 'GET' && !sameOrigin(req, url)) return json({ error: 'Blocked request.' }, 403)
 
-  if (p === '/api/health') return json({ ok: true, version: 3 })
+  if (p === '/api/health') return json({ ok: true, version: 4 })
   if (p === '/api/login' && m === 'POST') return login(req, env)
   if (p === '/api/logout' && m === 'POST') return logout(req, env)
 
@@ -61,13 +62,31 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/me' && m === 'GET') {
     const clinic = await env.DB.prepare('SELECT id, name, type, data FROM clinics WHERE id = ?').bind(s.clinicId).first<{ id: string; name: string; type: string; data: string }>()
-    return json({ user: { id: s.userId, email: s.email, name: s.name, role: s.role, mustChange: s.mustChange }, clinic: clinic && { ...clinic, data: JSON.parse(clinic.data) }, whatsapp: !!(env.WA_TOKEN && env.WA_PHONE_ID) })
+    const user = { id: s.userId, email: s.email, name: s.name, role: s.role, mustChange: s.mustChange, superadmin: s.superadmin }
+    if (s.superadmin) return json({ user, clinic: null })
+    return json({ user, clinic: clinic && { ...clinic, data: JSON.parse(clinic.data) }, whatsapp: !!(env.WA_TOKEN && env.WA_PHONE_ID), plan: await planFor(env, s.clinicId) })
   }
   if (p === '/api/password' && m === 'POST') return changePassword(req, env, s)
   if (s.mustChange) return json({ error: 'Please set a new password first.' }, 403)
 
+  // Sahaj admin (Manish): only the admin console, never a clinic's patient data
+  if (p.startsWith('/api/admin/')) return s.superadmin ? adminRoute(req, env, s, p, m) : json({ error: 'Not found.' }, 404)
+  if (s.superadmin) return json({ error: 'The admin login has no clinic of its own.' }, 403)
+
   const owner = s.role === 'owner'
   const clinical = s.role === 'owner' || s.role === 'physio'
+
+  if (p === '/api/subscription' && m === 'GET') {
+    if (!owner) return json({ error: 'Only the clinic owner can see this.' }, 403)
+    return ownerSubscription(env, s)
+  }
+
+  // Read-only after the plan and its grace days have run out: viewing and exporting still work,
+  // saving new or changed records does not. Nothing already saved is touched.
+  if (m !== 'GET' && (p.startsWith('/api/records/') || p.startsWith('/api/files') || p === '/api/share')) {
+    const plan = await planFor(env, s.clinicId)
+    if (plan.state === 'readonly') return json({ error: 'Your Sahaj plan has ended, so the app is read-only. Renew to keep adding patients and sessions.', plan }, 402)
+  }
 
   if (p === '/api/data' && m === 'GET') {
     const rows = await env.DB.prepare('SELECT kind, data FROM records WHERE clinic_id = ? AND deleted = 0').bind(s.clinicId).all<{ kind: string; data: string }>()
@@ -268,9 +287,9 @@ async function currentSession(req: Request, env: Env): Promise<Session | null> {
   const token = readCookie(req, COOKIE)
   if (!token || token.length > 100) return null
   const r = await env.DB.prepare(
-    `SELECT u.id AS userId, u.clinic_id AS clinicId, u.email, u.name, u.role, u.must_change AS mustChange
+    `SELECT u.id AS userId, u.clinic_id AS clinicId, u.email, u.name, u.role, u.must_change AS mustChange, u.superadmin
      FROM auth_sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.active = 1`,
-  ).bind(await sha256(token), new Date().toISOString()).first<Omit<Session, 'mustChange'> & { mustChange: number }>()
-  return r ? { ...r, mustChange: !!r.mustChange } : null
+  ).bind(await sha256(token), new Date().toISOString()).first<Omit<Session, 'mustChange' | 'superadmin'> & { mustChange: number; superadmin: number }>()
+  return r ? { ...r, mustChange: !!r.mustChange, superadmin: !!r.superadmin } : null
 }

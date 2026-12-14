@@ -33,6 +33,7 @@ export function PatientFiles({ patientId, patientName }: { patientId: string; pa
   const input = useRef<HTMLInputElement>(null)
 
   const upload = async (list: FileList | File[]) => {
+    if (useApp.getState().blocked()) return
     if (mode !== 'app') { toast(`${list.length} file${list.length > 1 ? 's' : ''} added to ${patientName.split(' ')[0]}'s record`); return }
     if (offline || !navigator.onLine) { toast('Files need an internet connection. Try again when you are online.', 'info'); return }
     for (const f of Array.from(list)) {

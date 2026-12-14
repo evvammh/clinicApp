@@ -1,4 +1,5 @@
 // Thin client for the Sahaj API (worker/index.ts).
+import type { PlanSummary } from './plans'
 
 export class ApiError extends Error {
   status: number
@@ -20,9 +21,10 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 }
 
 export interface Me {
-  user: { id: string; email: string; name: string; role: string; mustChange: boolean }
+  user: { id: string; email: string; name: string; role: string; mustChange: boolean; superadmin?: boolean }
   clinic: { id: string; name: string; type: string; data: Record<string, unknown> } | null
   whatsapp?: boolean
+  plan?: PlanSummary
 }
 
 /** 'app' when signed in, 'login' when the API is there but nobody is signed in, 'demo' when there is no API (the hosted preview). */

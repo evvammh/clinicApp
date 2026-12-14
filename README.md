@@ -16,7 +16,7 @@ pip install playwright && playwright install chromium   # once
 bash tests/run-local.sh
 ```
 
-Runs `tests/e2e_full.py` (25 steps) against a fresh local database and a local server; it never touches live data. It drives the app like a person: signs in, types letter by letter into every form, runs a full session, checks out, reloads, uploads files, books, bills, opens reports, changes settings, adds staff, tests offline saving, the patient's exercise link, front-desk restrictions and the phone layout. Screenshots of any failed step go to `tests/shots/`. Run it before every push.
+Runs `tests/e2e_full.py` (25 steps) and `tests/e2e_plans.py` (12 steps: admin console, payments, discounts, extensions, grace and read-only) against a fresh local database and a local server; it never touches live data. It drives the app like a person: signs in, types letter by letter into every form, runs a full session, checks out, reloads, uploads files, books, bills, opens reports, changes settings, adds staff, tests offline saving, the patient's exercise link, front-desk restrictions and the phone layout. Screenshots of any failed step go to `tests/shots/`. Run it before every push.
 
 ## Roles
 
@@ -32,17 +32,33 @@ The server enforces these; the app only hides what a role cannot use.
 
 See [docs/whatsapp-reminders.md](docs/whatsapp-reminders.md). Without the WhatsApp secrets, reminders are sent by hand from the Today screen.
 
-## Adding a clinic login
+## Subscriptions and the admin console
+
+Sign in as the Sahaj admin (a login with `superadmin = 1`) to open the admin console instead of a clinic. It never shows any clinic's patients. From it you can:
+
+- **Create a clinic and its owner login**, with a free trial of any length. The temporary password is shown once, with a message ready to send.
+- **Record a payment**: length (1, 3, 6, 12 months or a number of days), price, discount in ₹ or %, method (UPI, cash, bank transfer, cheque, other), reference and date. Each paid entry gets a receipt number (SHJ-2026-0001) and a printable receipt.
+- **Extend free**, **change the end date**, or **cancel an entry** (it stays in the history, struck through).
+- Set **payment settings**: your name, UPI ID (clinics see it as a QR code), WhatsApp number, and optional address and GSTIN for receipts.
+
+How a plan behaves (India time): a new payment starts the day after the current plan ends, or today if it has ended. After the end date there are 7 days of grace with a warning; after that the clinic is **read-only**: everything can still be viewed and exported, but the server refuses new or changed records, files and plan links (HTTP 402), and automatic reminders stop. Changes made while read-only stay on the device and upload once the plan is renewed. Clinics with no plan entries have no limits.
+
+Owners see their plan, history, receipts and your UPI QR under Settings › Subscription. Staff only see the banner.
+
+## Adding a login by hand
+
+Normally use the admin console. The script is for the first admin login, or if the console is unavailable:
 
 ```bash
-node scripts/create-user.mjs "doctor@example.com" "Dr. Full Name" "Clinic Name"
+node scripts/create-user.mjs "admin@sahaj.com" "Your Name" "Sahaj HQ" --admin      # the admin login
+node scripts/create-user.mjs "doctor@example.com" "Dr. Full Name" "Clinic Name"   # a clinic owner
 ```
 
-It prints SQL (run it in Cloudflare: Storage & Databases → D1 → sahaj-db → Console) and a temporary password. The doctor must choose their own password at first sign-in.
+It prints SQL (run it in Cloudflare: Storage & Databases → D1 → sahaj-db → Console) and a temporary password, which must be changed at first sign-in.
 
 ## Database changes
 
-Schema lives in `migrations/` (0001 base tables, 0002 patient plan links, 0003 staff switch-off, reminders, job runs). Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
+Schema lives in `migrations/` (0001 base tables, 0002 patient plan links, 0003 staff switch-off, reminders, job runs, 0004 subscriptions and the admin flag). Apply new files with `npx wrangler d1 migrations apply sahaj-db --remote`.
 
 ## Run it
 

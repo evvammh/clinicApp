@@ -2,6 +2,7 @@
 // Runs daily at 18:00 IST for tomorrow's appointments. Does nothing until the clinic
 // switches reminders on in Settings AND the WhatsApp secrets are set on the Worker.
 import type { Env } from './util'
+import { planFor } from './plans'
 
 interface Appt { id: string; patientId: string; date: string; time: string; status: string }
 interface Patient { id: string; name: string; phone: string }
@@ -75,6 +76,7 @@ export async function runReminders(env: Env, onlyClinic?: string) {
   for (const c of clinics.results) {
     const d = JSON.parse(c.data) as { reminders?: { enabled?: boolean; lang?: 'en' | 'hi' }; sheetLang?: 'en' | 'hi' }
     if (!d.reminders?.enabled) continue
+    if ((await planFor(env, c.id)).state === 'readonly') continue // plan ended: no automatic messages
     const lang = d.reminders.lang ?? d.sheetLang ?? 'hi'
     const list = await due(env, c.id, date)
     if (!summary.configured) { summary.waiting += list.length; continue }
