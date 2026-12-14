@@ -86,8 +86,8 @@ export function Celebration() {
                   {c.physio && c.total ? `Session ${c.used} of ${c.total} done` : 'Visit recorded'}
                 </motion.h2>
                 <p className="text-[14px] text-ink-3 mt-1">{mode === 'app'
-                  ? `Saved to ${c.name.split(' ')[0]}'s record${c.paid ? `, with a ${rupees(c.paid)} bill` : ''}. Next session ${c.next.toLowerCase()}.`
-                  : `${c.name.split(' ')[0]}'s ${c.physio ? 'exercise plan' : 'prescription'}${c.paid ? ` and ${rupees(c.paid)} receipt` : ' and receipt'} went out on WhatsApp. Next session ${c.next.toLowerCase()}; a reminder will go the day before.`}</p>
+                  ? `Saved to ${c.name.split(' ')[0]}'s record${c.paid ? `, with a ${rupees(c.paid)} bill` : ''}.${c.physio ? ` Next session ${c.next.toLowerCase()}.` : ''}`
+                  : `${c.name.split(' ')[0]}'s ${c.physio ? 'exercise plan' : 'prescription'}${c.paid ? ` and ${rupees(c.paid)} receipt` : ' and receipt'} went out on WhatsApp. Next ${c.physio ? 'session' : 'visit'} ${c.next.toLowerCase()}; a reminder will go the day before.`}</p>
               </div>
               {c.physio && (
                 <div className="grid grid-cols-2 gap-3">

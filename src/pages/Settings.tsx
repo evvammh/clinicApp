@@ -61,7 +61,7 @@ export function Settings() {
             {real ? (
               <div className="flex flex-wrap items-center gap-3 p-3 rounded-[16px] border-2" style={{ borderColor: `rgb(${ct.accent})` }}>
                 <span className="w-10 h-10 rounded-[16px] flex items-center justify-center" style={{ background: `rgb(${ct.accent} / .1)`, color: `rgb(${ct.accent})` }}><TypeIcon type={clinic.type} size={20} /></span>
-                <span className="flex-1 min-w-[180px]"><span className="block text-[14px] font-semibold">{ct.label}</span><span className="block text-[12px] text-ink-3">{ct.blurb}</span></span>
+                <span className="flex-1 min-w-[180px]"><span className="block text-[14px] font-semibold">{ct.label}</span><span className="block text-[12px] text-ink-3">{ct.ready ? ct.blurb : 'Visits with complaints, diagnosis, medicines, investigations and prescriptions.'}</span></span>
                 <span className="text-[12.5px] text-ink-3">To change it, contact the Sahaj team.</span>
               </div>
             ) : (
