@@ -57,6 +57,19 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ...JSON.parse(r.data), updatedAt: r.updated_at })
   }
 
+  // Public: an image the clinic chose to show on a patient's Smile plan
+  const pubFile = p.match(/^\/api\/p\/([A-Za-z0-9_-]{16,40})\/files\/(f_[A-Za-z0-9_-]{1,40})$/)
+  if (pubFile && m === 'GET') {
+    const r = await env.DB.prepare('SELECT clinic_id, data FROM shares WHERE token = ?').bind(pubFile[1]).first<{ clinic_id: string; data: string }>()
+    const files: string[] = r ? (JSON.parse(r.data).files ?? []) : []
+    if (!r || !files.includes(pubFile[2])) return json({ error: 'Not found.' }, 404)
+    const meta = await env.DB.prepare(`SELECT data FROM records WHERE clinic_id = ? AND kind = 'file' AND id = ? AND deleted = 0`).bind(r.clinic_id, pubFile[2]).first<{ data: string }>()
+    const type = meta ? (JSON.parse(meta.data) as { type: string }).type : ''
+    const body = meta && type.startsWith('image/') ? await env.FILES.get(`${r.clinic_id}/${pubFile[2]}`, 'arrayBuffer') : null
+    if (!body) return json({ error: 'Not found.' }, 404)
+    return new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } })
+  }
+
   const s = await currentSession(req, env)
   if (!s) return json({ error: 'Please sign in.' }, 401)
 
@@ -101,16 +114,35 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   if (p === '/api/share' && m === 'POST') {
-    if (!clinical) return json({ error: 'Only physiotherapists can send exercise plans.' }, 403)
+    if (!clinical) return json({ error: 'Only the doctor can send treatment plans.' }, 403)
     const body = await readJson(req)
     const patientId = String(body?.patientId ?? '').slice(0, 80)
     const plan = body?.plan
     if (!patientId || typeof plan !== 'object' || !plan) return json({ error: 'Missing plan.' }, 400)
-    const data = JSON.stringify({
+    const base = {
       first: String(plan.first ?? '').slice(0, 40), clinic: String(plan.clinic ?? '').slice(0, 120), phone: String(plan.phone ?? '').slice(0, 30),
-      doctor: String(plan.doctor ?? '').slice(0, 80), next: String(plan.next ?? '').slice(0, 40), lang: plan.lang === 'hi' ? 'hi' : 'en',
-      exercises: Array.isArray(plan.exercises) ? plan.exercises.slice(0, 20).map((x: any) => ({ id: String(x.id).slice(0, 40), sets: +x.sets || 1, reps: +x.reps || 1, hold: x.hold ? +x.hold : undefined, freq: String(x.freq ?? '').slice(0, 30) })) : [],
-    })
+      doctor: String(plan.doctor ?? '').slice(0, 80), lang: plan.lang === 'hi' ? 'hi' : 'en',
+    }
+    let data: string
+    if (plan.kind === 'smile') {
+      // Dental Smile plan: tooth chart, treatment steps and chosen images of this patient only
+      const fileIds: string[] = Array.isArray(plan.files) ? plan.files.filter((x: unknown) => typeof x === 'string' && /^f_[A-Za-z0-9_-]{1,40}$/.test(x)).slice(0, 8) : []
+      const owned = fileIds.length
+        ? (await env.DB.prepare(`SELECT id, data FROM records WHERE clinic_id = ? AND kind = 'file' AND deleted = 0 AND id IN (${fileIds.map(() => '?').join(',')})`).bind(s.clinicId, ...fileIds).all<{ id: string; data: string }>()).results
+            .filter((r) => (JSON.parse(r.data) as { patientId?: string }).patientId === patientId).map((r) => r.id)
+        : []
+      const teeth: Record<string, { c?: string; s?: string[] }> = {}
+      for (const [k, v] of Object.entries((plan.teeth ?? {}) as Record<string, any>).slice(0, 52)) if (/^[1-8][1-8]$/.test(k) && v && typeof v.c === 'string') teeth[k] = { c: String(v.c).slice(0, 12), ...(Array.isArray(v.s) ? { s: v.s.filter((x: unknown) => typeof x === 'string').slice(0, 5) } : {}) }
+      data = JSON.stringify({
+        ...base, kind: 'smile', dentition: plan.dentition === 'child' ? 'child' : 'adult', teeth, files: owned,
+        steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 40).map((x: any) => ({ proc: String(x.proc ?? '').slice(0, 20), label: String(x.label ?? '').slice(0, 60), tooth: x.tooth ? String(x.tooth).slice(0, 2) : undefined, price: Math.max(0, Math.round(+x.price || 0)), sittings: Math.max(1, Math.min(60, +x.sittings || 1)), done: Math.max(0, Math.min(60, +x.done || 0)) })) : [],
+      })
+    } else {
+      data = JSON.stringify({
+        ...base, next: String(plan.next ?? '').slice(0, 40),
+        exercises: Array.isArray(plan.exercises) ? plan.exercises.slice(0, 20).map((x: any) => ({ id: String(x.id).slice(0, 40), sets: +x.sets || 1, reps: +x.reps || 1, hold: x.hold ? +x.hold : undefined, freq: String(x.freq ?? '').slice(0, 30) })) : [],
+      })
+    }
     const existing = await env.DB.prepare('SELECT token FROM shares WHERE clinic_id = ? AND patient_id = ?').bind(s.clinicId, patientId).first<{ token: string }>()
     const token = existing?.token ?? b64url(crypto.getRandomValues(new Uint8Array(18)))
     await env.DB.prepare(

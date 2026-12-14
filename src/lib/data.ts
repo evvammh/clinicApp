@@ -1,3 +1,4 @@
+import type { Chart, Dentition, TxStep } from './dental'
 // Sample data for the front-end prototype. No backend yet: everything lives here and in the store.
 
 export type ClinicTypeKey = 'physio' | 'general' | 'gynae' | 'dental' | 'paeds' | 'derm' | 'eye'
@@ -172,6 +173,8 @@ export interface SessionRecord {
   advice?: string[]
   /** Gynaecology & obstetrics */
   obs?: Obs
+  /** Dental: treatment sittings done in this visit */
+  txDone?: { label: string; amount: number }[]
 }
 
 /** Gynae and antenatal details for one visit. Dates are YYYY-MM-DD. */
@@ -246,6 +249,10 @@ export interface Patient {
   tags: string[]
   balance: number
   consentAt?: string // when the patient agreed to their records being kept (DPDP)
+  /** Dental: current tooth chart, treatment plan, and adult or child teeth */
+  teeth?: Chart
+  tx?: TxStep[]
+  dentition?: Dentition
 }
 
 // ---------- Dates ----------

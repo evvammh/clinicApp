@@ -8,6 +8,8 @@ import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft } from '../components/ui'
 import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
 import { fmtDate, todayIst } from '../lib/plans'
+import { sittingsToday } from '../lib/dental'
+import { DentalCard } from '../components/Dental'
 import { exById, useApp } from '../lib/store'
 import { sendPlan } from '../lib/plan'
 import { openWhatsApp, reasonFor } from '../lib/util'
@@ -279,8 +281,11 @@ function Checkout() {
   const d = s.draft
   const [mode, setMode] = useState<Invoice['mode']>('UPI')
   const [sell, setSell] = useState<string | null>(null)
+  const [consultPick, setConsult] = useState<boolean | null>(null)
   if (!d) return null
   const p = s.patients.find((x) => x.id === d.patientId)!
+  const sittings = s.clinic.type === 'dental' ? sittingsToday(p.tx, d.txDone) : []
+  const consult = consultPick ?? sittings.length === 0
   const physio = s.clinic.type === 'physio'
   const ct = CLINIC_TYPES[s.clinic.type]
   const pkgActive = p.pkg && p.pkg.used < p.pkg.total
@@ -292,12 +297,15 @@ function Checkout() {
     else if (k) lines.push({ label: `Session 1 of ${k.sessions}`, amount: 0, note: 'From new package' })
     else lines.push({ label: 'Physiotherapy session', amount: s.fee })
     d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => lines.push({ label: m, amount: EXTRA_CHARGES[m] }))
-  } else lines.push({ label: 'Consultation', amount: s.fee })
+  } else {
+    if (consult) lines.push({ label: 'Consultation', amount: s.fee })
+    sittings.forEach((l) => lines.push({ label: l.label, amount: l.amount }))
+  }
   const total = lines.reduce((a, b) => a + b.amount, 0)
 
   return (
     <Modal open={s.checkoutOpen} onClose={() => s.openCheckout(false)} title={`Finish ${ct.visitWord} · ${p.name}`}
-      footer={<><Button onClick={() => s.openCheckout(false)}>Back</Button><Button variant="hero" onClick={() => s.completeSession(mode, sell ?? undefined)}>{total > 0 ? `Mark ${rupees(total)} paid` : 'Record session'}</Button></>}>
+      footer={<><Button onClick={() => s.openCheckout(false)}>Back</Button><Button variant="hero" onClick={() => s.completeSession(mode, sell ?? undefined, { consult })}>{total > 0 ? `Mark ${rupees(total)} paid` : `Record ${ct.visitWord}`}</Button></>}>
       <div className="flex flex-col gap-5">
         {physio && !pkgActive && (
           <div>
@@ -318,7 +326,11 @@ function Checkout() {
             </div>
           </div>
         )}
+        {sittings.length > 0 && (
+          <label className="flex items-center gap-2.5 text-[14px] cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-[rgb(var(--accent))]" checked={consult} onChange={(e) => setConsult(e.target.checked)} />Add consultation fee ({rupees(s.fee)})</label>
+        )}
         <div className="rounded-[20px] bg-ink/[.04] p-5 flex flex-col gap-2">
+          {lines.length === 0 && <div className="text-[14px] text-ink-3">Nothing to charge for this {ct.visitWord}.</div>}
           {lines.map((l) => (
             <div key={l.label} className="flex justify-between gap-3 text-[14px]"><span>{l.label}{l.note && <span className="text-ink-3"> · {l.note}</span>}</span><span className="num">{l.amount === 0 ? 'Prepaid' : rupees(l.amount)}</span></div>
           ))}
@@ -331,7 +343,9 @@ function Checkout() {
             <Segmented size="md" value={mode} onChange={setMode} options={[{ value: 'UPI', label: 'UPI' }, { value: 'Cash', label: 'Cash' }, { value: 'Card', label: 'Card' }]} />
           </div>
         )}
-        <div className="text-[13px] text-ink-3 flex gap-2"><Check size={16} className="text-accent flex-none" />Receipt{physio ? ', exercise sheet' : ', prescription'} and next-{ct.visitWord} reminder go on WhatsApp to {p.phone}.</div>
+        {s.mode !== 'app'
+          ? <div className="text-[13px] text-ink-3 flex gap-2"><Check size={16} className="text-accent flex-none" />Receipt{physio ? ', exercise sheet' : ', prescription'} and next-{ct.visitWord} reminder go on WhatsApp to {p.phone}.</div>
+          : s.whatsapp && <div className="text-[13px] text-ink-3 flex gap-2"><Check size={16} className="text-accent flex-none" />Appointment reminders go to {p.phone} on WhatsApp automatically.</div>}
       </div>
     </Modal>
   )
@@ -402,6 +416,7 @@ function ConsultSession() {
   return (
     <div className="flex flex-col gap-5">
       <PatientStrip />
+      {s.clinic.type === 'dental' && <DentalCard p={p} />}
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
           {s.clinic.type === 'gynae' && <GynaeCard p={p} />}
@@ -475,6 +490,7 @@ function ConsultSession() {
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
             {d.obs && obsLine(d.obs, todayIst()) && <div className="text-[12px] text-[#3c4a45] -mt-1">{obsLine(d.obs, todayIst())}</div>}
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
+            {s.clinic.type === 'dental' && sittingsToday(p.tx, d.txDone).length > 0 && <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'आज का इलाज' : 'Treatment today'}:</strong> {sittingsToday(p.tx, d.txDone).map((l) => l.label).join('; ')}</div>}
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
             {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
             {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}

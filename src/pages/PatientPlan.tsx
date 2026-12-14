@@ -7,6 +7,7 @@ import { Ring, Segmented, soft } from '../components/ui'
 import { EXERCISES, FREQ_HI, type Freq } from '../lib/data'
 import { NEXT_HI } from '../lib/plan'
 import { applyMode, applyTheme } from '../lib/store'
+import { SmilePlan, type SmileData } from './SmilePlan'
 
 interface Plan { first: string; clinic: string; phone: string; doctor: string; next: string; lang: 'en' | 'hi'; exercises: { id: string; sets: number; reps: number; hold?: number; freq: Freq }[]; updatedAt: string }
 
@@ -31,7 +32,7 @@ export function PatientPlan({ token }: { token: string }) {
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? 'This link could not be opened.')
       setPlan(j); setLang(j.lang === 'hi' ? 'hi' : 'en')
-      document.title = `${j.clinic} · exercises`
+      if (j.kind !== 'smile') document.title = `${j.clinic} · exercises`
     }).catch((e) => setErr(e.message))
   }, [token])
 
@@ -43,6 +44,7 @@ export function PatientPlan({ token }: { token: string }) {
   }
 
   const t = T[lang]
+  if (plan && (plan as unknown as { kind?: string }).kind === 'smile') return <SmilePlan plan={plan as unknown as SmileData} token={token} />
   if (err) return <div className="min-h-full flex items-center justify-center p-8 text-center"><div><AlertTriangle className="mx-auto text-warn-ink" /><p className="mt-3 text-[16px]">{err}</p></div></div>
   if (!plan) return <div className="min-h-full flex items-center justify-center text-ink-3">{T.en.loading}</div>
   const count = plan.exercises.filter((x) => done.includes(x.id)).length

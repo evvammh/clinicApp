@@ -9,6 +9,7 @@ import { ExerciseFigure } from '../components/Figure'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
 import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord, obsLine, pregnancyFrom } from '../lib/data'
 import { fmtDate as fmtIso, todayIst } from '../lib/plans'
+import { DentalOverview } from '../components/Dental'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -161,7 +162,7 @@ export function PatientProfile() {
             ) : (
               physio
                 ? <Card><CardTitle sub="Session notes and progress charts are visible to physiotherapists">Overview</CardTitle><p className="text-[14px] text-ink-2">{p.condition}{p.pkg ? ` · ${p.pkg.total - p.pkg.used} prepaid sessions left` : ''}</p></Card>
-                : <ConsultOverview p={p} visitWord={ct.visitWord} />
+                : clinic.type === 'dental' ? <div className="flex flex-col gap-5"><DentalOverview p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} /></div> : <ConsultOverview p={p} visitWord={ct.visitWord} />
             )}
             {showClinical && (
               <Card>
@@ -263,6 +264,7 @@ function VisitBody({ s }: { s: SessionRecord }) {
       {s.complaints?.length ? <div className="text-ink-2">Complaints: {s.complaints.join(', ')}</div> : null}
       {s.meds?.length ? <ul className="flex flex-col gap-0.5">{s.meds.map((m) => <li key={m.name} className="text-ink-2">℞ {m.name} · {m.pattern} · {m.days} days{m.note ? ` · ${m.note}` : ''}</li>)}</ul> : null}
       {s.investigations?.length ? <div className="text-ink-2">Investigations: {s.investigations.join(', ')}</div> : null}
+      {s.txDone?.length ? <div className="text-ink-2">Treatment: {s.txDone.map((t) => t.label).join('; ')}</div> : null}
       {s.advice?.length ? <div className="text-ink-3 text-[12.5px]">Advice: {s.advice.join('; ')}</div> : null}
       {!s.dx && !s.complaints?.length && !s.meds?.length ? <div>{s.note}</div> : null}
       <div className="text-ink-3 text-[12.5px]">{s.by}</div>

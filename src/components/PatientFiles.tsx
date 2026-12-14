@@ -1,9 +1,10 @@
-import { FileText, ImagePlus, Loader2, Trash2, X } from 'lucide-react'
+import { FileText, ImagePlus, Loader2, PenLine, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp, useRole, type FileMeta } from '../lib/store'
 import { Button, Card, Empty, Modal } from './ui'
+import { Markup } from './Markup'
 
 /** Make phone photos smaller before upload: longest side 2000px, JPEG. PDFs pass through. */
 async function prepare(file: File): Promise<{ blob: Blob; type: string; name: string }> {
@@ -30,6 +31,7 @@ export function PatientFiles({ patientId, patientName }: { patientId: string; pa
   const [drag, setDrag] = useState(false)
   const [view, setView] = useState<FileMeta | null>(null)
   const [del, setDel] = useState<FileMeta | null>(null)
+  const [mark, setMark] = useState<FileMeta | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const upload = async (list: FileList | File[]) => {
@@ -99,10 +101,14 @@ export function PatientFiles({ patientId, patientName }: { patientId: string; pa
         {view && (
           <motion.div className="fixed inset-0 z-[70] bg-black/85 flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setView(null)}>
             <img src={`/api/files/${view.id}`} alt={view.name} className="max-w-full max-h-full rounded-lg" />
-            <button type="button" aria-label="Close" className="absolute right-4 top-4 w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center"><X size={20} /></button>
+            <div className="absolute right-4 top-4 flex gap-2">
+              {!desk && mode === 'app' && <button type="button" onClick={(e) => { e.stopPropagation(); setMark(view); setView(null) }} className="h-11 px-4 rounded-full bg-white text-black font-semibold text-[14px] flex items-center gap-2"><PenLine size={17} />Mark up</button>}
+              <button type="button" aria-label="Close" className="w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center"><X size={20} /></button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>, document.body)}
+      {mark && <Markup src={`/api/files/${mark.id}`} name={mark.name} onClose={() => setMark(null)} onSave={async (f) => { await upload([f]); toast('Marked copy saved; the original is kept') }} />}
       <Modal open={!!del} onClose={() => setDel(null)} title="Delete this file?" footer={<><Button onClick={() => setDel(null)}>Keep</Button><Button variant="danger" onClick={() => del && void remove(del)}>Delete</Button></>}>
         <p className="text-[14px] text-ink-2">{del?.name} will be removed from {patientName}'s record. This can't be undone.</p>
       </Modal>

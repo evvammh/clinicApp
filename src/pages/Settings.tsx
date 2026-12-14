@@ -8,6 +8,7 @@ import { useApp, useRole } from '../lib/store'
 import { AccountSettings, TeamSettings } from '../components/Team'
 import { ReminderSettings } from '../components/Reminders'
 import { SubscriptionSettings } from '../components/Plan'
+import { DentalPrices } from '../components/Dental'
 import { withDr } from '../lib/util'
 
 const SECTIONS = [['clinic', 'Clinic'], ['plan', 'Subscription'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
@@ -80,6 +81,13 @@ export function Settings() {
             </div>
             )}
           </Card>
+
+          {clinic.type === 'dental' && (
+            <Card><div id="set-prices" className="scroll-mt-24" />
+              <CardTitle sub="Used when you add a treatment to a plan; each plan's price can still be changed">Treatment prices</CardTitle>
+              <DentalPrices />
+            </Card>
+          )}
 
           <Card><div id="set-packages" className="scroll-mt-24" />
             <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: uidLite(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>

@@ -16,5 +16,5 @@ npx wrangler dev --local --persist-to "$STATE" --port 8799 --ip 127.0.0.1 >/tmp/
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null; pkill -f "persist-to $STATE" 2>/dev/null || true' EXIT
 for _ in $(seq 1 60); do curl -sf http://localhost:8799/api/health >/dev/null && break; sleep 1; done
-python3 tests/e2e_full.py http://localhost:8799 owner@test.dev temp-pass-0000
+[ "${ONLY:-}" = plans ] || python3 tests/e2e_full.py http://localhost:8799 owner@test.dev temp-pass-0000
 python3 tests/e2e_plans.py http://localhost:8799 admin@test.dev temp-pass-0000

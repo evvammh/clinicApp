@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { PlanSummary } from './plans'
+import { sittingsToday } from './dental'
 import { api, detect, uid, type Me } from './api'
 import { buildSample, isSample } from './sample'
 import { withDr } from './util'
@@ -34,6 +35,8 @@ export interface Draft {
   investigations: string[]
   advice: string[]
   obs?: Obs
+  /** Dental: plan steps with a sitting done in this visit */
+  txDone?: string[]
 }
 
 export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean }
@@ -45,7 +48,7 @@ export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: numb
 
 /** What a clinic has typed in visits, offered again as one-tap choices. */
 export interface Favs { meds?: Med[]; tests?: string[]; complaints?: string[]; dx?: string[]; advice?: string[] }
-interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; favs?: Favs; sheetLang?: 'en' | 'hi'; seeded?: boolean }
+interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; favs?: Favs; prices?: Record<string, number>; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
   plan: PlanSummary | null
@@ -118,7 +121,8 @@ interface State {
   removeExercise: (id: string) => void
   cycleFreq: (id: string) => void
   openCheckout: (o: boolean) => void
-  completeSession: (mode: Invoice['mode'], sellPkgId?: string) => void
+  completeSession: (mode: Invoice['mode'], sellPkgId?: string, opts?: { consult?: boolean }) => void
+  patchPatient: (id: string, patch: Partial<Patient>) => void
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
   addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string }) => string
   collectDue: (invId: string, mode: Invoice['mode']) => void
@@ -369,7 +373,8 @@ export const useApp = create<State>((set, get) => ({
     if (d) set({ draft: { ...d, exercises: d.exercises.map((e) => (e.id === id ? { ...e, freq: order[(order.indexOf(e.freq) + 1) % 3] } : e)) } })
   },
   openCheckout: (o) => { if (o && get().blocked()) return; set({ checkoutOpen: o }) },
-  completeSession: (mode, sellPkgId) => {
+  patchPatient: (id, patch) => set({ patients: get().patients.map((x) => (x.id === id ? { ...x, ...patch } : x)) }),
+  completeSession: (mode, sellPkgId, opts) => {
     const s = get()
     const d = s.draft
     if (!d) return
@@ -388,16 +393,21 @@ export const useApp = create<State>((set, get) => ({
         items.push({ label: `Session ${pkg.used} of ${pkg.total} (package)`, amount: 0 })
       } else items.push({ label: 'Physiotherapy session', amount: s.fee })
       d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => items.push({ label: m, amount: EXTRA_CHARGES[m] }))
-    } else items.push({ label: 'Consultation', amount: s.fee })
+    }
+    // Dental: each treatment sitting done today is billed; the consultation fee is optional then
+    const today = physio ? [] : sittingsToday(p.tx, d.txDone)
+    if (!physio && (opts?.consult ?? today.length === 0)) items.push({ label: 'Consultation', amount: s.fee })
+    today.forEach((l) => items.push({ label: l.label, amount: l.amount }))
+    const tx = today.length ? p.tx!.map((st) => (today.some((l) => l.stepId === st.id) ? { ...st, done: st.done + 1 } : st)) : p.tx
     const total = items.reduce((a, b) => a + b.amount, 0)
     const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
-      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}) }),
+      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
     }
     set({
-      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
+      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region, ...(tx ? { tx } : {}) } : x)),
       appointments: s.appointments.map((a) => (a.id === d.apptId ? { ...a, status: 'done' } : a)),
       invoices: [inv, ...s.invoices],
       draft: null, checkoutOpen: false,
@@ -437,7 +447,7 @@ async function enterApp(me: Me) {
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
   if (me.user.superadmin) { set({ mode: 'admin', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; prices: Record<string, number>; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
   const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
   const a = assemble(data)
   // The clinic type is set by the Sahaj admin; anything unknown falls back to physiotherapy
@@ -445,7 +455,7 @@ async function enterApp(me: Me) {
   applyTheme(type)
   set({
     user: me.user,
-    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', favs: d.favs ?? {}, address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
+    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', favs: d.favs ?? {}, prices: d.prices ?? {}, address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,

@@ -389,6 +389,98 @@ with sync_playwright() as p:
         expect(gp.get_by_label('BP systolic', exact=True)).to_have_value('')
         gc.close()
 
+    @step('Dental: tooth chart, treatment plan, sittings billed, X-ray mark-up, Smile plan link')
+    def _():
+        import numpy as np, cv2, urllib.parse
+        img = np.full((600, 900, 3), 30, np.uint8); cv2.circle(img, (450, 300), 160, (200, 200, 200), -1); cv2.imwrite('/tmp/xray-test.png', img)
+        r = call(admin, 'POST', 'admin/clinics', {'clinicName': 'Pearl Dental', 'doctor': 'Asha Menon', 'email': 'pearl@test.dev', 'type': 'dental'}); assert r['status'] == 200, r
+        dc = b.new_context(viewport={'width': 1280, 'height': 900}); dp = dc.new_page()
+        dp.on('pageerror', lambda e: errors.append('pearl: ' + str(e)))
+        dc.route('https://wa.me/**', lambda rr: rr.fulfill(status=200, content_type='text/html', body='<html></html>'))
+        sign_in(dp, 'pearl@test.dev', r['body']['tempPassword'], 'pearl-pass-2026')
+        expect(dp.get_by_role('heading', level=1)).to_contain_text('Dr. Asha', timeout=15000)
+        dp.goto(BASE + '/#patients'); dp.get_by_role('button', name='New patient').first.click()
+        nd = dp.get_by_role('dialog', name='New patient')
+        nd.get_by_label('Mobile number').press_sequentially('9812300011'); nd.get_by_label('Full name').press_sequentially('Aarav Sharma')
+        nd.get_by_role('button', name='Male', exact=True).click(); nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
+        dp.get_by_role('button', name='Start visit now').click()
+        expect(dp.get_by_text('Tooth chart')).to_be_visible(timeout=10000)
+        dp.get_by_role('button', name=re.compile('^Tooth 36,')).click()
+        tp = dp.get_by_role('region', name='Tooth 36')
+        expect(tp).to_contain_text('lower left first molar')
+        tp.get_by_role('button', name='Decay').click()
+        tp.get_by_role('button', name='Biting (O)').click(); tp.get_by_role('button', name='Back side (D)').click()
+        tp.get_by_role('button', name=re.compile('^Root canal treatment')).click()
+        tp.get_by_role('button', name=re.compile(r'^Crown \(zirconia\)')).click()
+        dp.get_by_role('button', name=re.compile('^Tooth 48,')).click()
+        tp = dp.get_by_role('region', name='Tooth 48')
+        tp.get_by_role('button', name='To extract').click(); tp.get_by_role('button', name=re.compile('^Wisdom tooth removal')).click()
+        dp.get_by_role('button', name='Scaling & polishing').click()
+        expect(dp.get_by_role('button', name=re.compile('^Tooth 36,'))).to_have_attribute('aria-label', re.compile(r'decay \(OD\), treatment planned'))
+        dp.get_by_label('Price for Root canal treatment · 36').fill('5000')
+        steps = dp.locator('li').filter(has=dp.get_by_role('button', name='Done today'))
+        dp.locator('li', has_text='Root canal treatment').get_by_role('button', name='Done today').click()
+        dp.locator('li', has_text='Scaling & polishing').get_by_role('button', name='Done today').click()
+        expect(dp.locator('div', has=dp.get_by_text('Billed today:', exact=True)).last).to_contain_text('Root canal treatment · 36 (sitting 1 of 3) ₹1,667')
+        expect(dp.get_by_role('article', name='Prescription')).to_contain_text('Treatment today')
+        dp.get_by_role('button', name=re.compile('^Tooth 36,')).scroll_into_view_if_needed()
+        dp.screenshot(path='tests/shots/dental-chart.png', full_page=True)
+        dp.get_by_role('button', name='Finish visit and bill').click()
+        co = dp.get_by_role('dialog', name=re.compile('^Finish visit'))
+        expect(co).to_contain_text('₹1,667'); expect(co).not_to_contain_text('Consultation')
+        co.get_by_role('button', name='Mark ₹3,167 paid').click()
+        dp.get_by_role('button', name='Back to queue').click()
+        dp.wait_for_timeout(2000)
+        data = call(dp, 'GET', 'data')['body']
+        pat = data['patient'][0]
+        assert pat['teeth']['36'] == {'c': 'caries', 's': ['O', 'D']} and pat['teeth']['48']['c'] == 'extract', pat.get('teeth')
+        tx = {t['proc']: t for t in pat['tx']}
+        assert tx['rct']['done'] == 1 and tx['rct']['price'] == 5000 and tx['scaling']['done'] == 1 and tx['zirconia']['done'] == 0 and len(tx) == 4, pat['tx']
+        assert data['invoice'][0]['total'] == 3167 and data['session'][0]['txDone'][0]['amount'] in (1667, 1500), data['invoice'][0]
+        # X-ray: upload, mark up, save a marked copy
+        dp.goto(BASE + '/#patients'); dp.get_by_text('Aarav Sharma').first.click()
+        expect(dp.get_by_text('Teeth and treatment')).to_be_visible(timeout=10000)
+        dp.get_by_role('button', name=re.compile('^Files')).click()
+        dp.locator('input[type=file]').set_input_files('/tmp/xray-test.png')
+        expect(dp.get_by_text('xray-test')).to_be_visible(timeout=15000)
+        dp.get_by_text('xray-test').first.click()
+        dp.get_by_role('button', name='Mark up').click()
+        mk = dp.get_by_role('dialog', name='Mark up image')
+        cv = mk.get_by_label('Drawing area'); bb = cv.bounding_box()
+        dp.mouse.move(bb['x'] + bb['width'] * .4, bb['y'] + bb['height'] * .35); dp.mouse.down(); dp.mouse.move(bb['x'] + bb['width'] * .6, bb['y'] + bb['height'] * .6, steps=8); dp.mouse.up()
+        mk.get_by_role('button', name='Label').click(); mk.get_by_role('button', name='Infection').click()
+        dp.mouse.click(bb['x'] + bb['width'] * .62, bb['y'] + bb['height'] * .3)
+        dp.screenshot(path='tests/shots/dental-markup.png')
+        mk.get_by_role('button', name='Save copy').click()
+        expect(dp.get_by_text('xray-test (marked)')).to_be_visible(timeout=15000)
+        files = call(dp, 'GET', 'data')['body']['file']; assert len(files) == 2, files
+        marked = next(f for f in files if 'marked' in f['name']); orig = next(f for f in files if 'marked' not in f['name'])
+        # Smile plan link with the marked X-ray
+        dp.get_by_role('button', name='Overview').click()
+        dp.get_by_role('button', name='Send Smile plan').click()
+        sd = dp.get_by_role('dialog', name='Send Smile plan')
+        expect(sd.get_by_role('button', name=re.compile('marked'))).to_have_attribute('aria-pressed', 'true')
+        with dc.expect_page() as wa:
+            sd.get_by_role('button', name='Send on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
+        assert 'Root canal treatment · 36' in url and 'Total: ₹22,000' in url, url[:500]
+        pc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pp = pc.new_page()
+        pp.on('pageerror', lambda e: errors.append('smile: ' + str(e)))
+        pp.goto(BASE + '/?plan=' + tok)
+        expect(pp.get_by_role('heading', name='Your smile plan')).to_be_visible(timeout=15000)
+        for t in ['Root canal treatment', 'Tooth 36 · lower left first molar', 'infection inside the tooth', 'Wisdom tooth removal', '₹22,000', '1 of 3 visits done']: expect(pp.get_by_text(t, exact=False).first).to_be_visible()
+        expect(pp.get_by_role('button', name=re.compile('^Tooth 36|Tooth 36')).or_(pp.get_by_role('img', name=re.compile('^Tooth 36,')))).to_have_count(1)
+        pp.wait_for_timeout(1500)
+        assert pp.locator('img[src*="/files/"]').first.evaluate('i => i.complete && i.naturalWidth > 0'), 'marked X-ray did not load'
+        pp.screenshot(path='tests/shots/dental-smile.png', full_page=True)
+        pp.get_by_role('radio', name='हिंदी').or_(pp.get_by_role('button', name='हिंदी')).first.click()
+        expect(pp.get_by_text('रूट कैनाल ट्रीटमेंट')).to_be_visible()
+        st_ = pp.evaluate("async ([t, f]) => (await fetch(`/api/p/${t}/files/${f}`)).status", [tok, orig['id']]); assert st_ == 404, 'an image not chosen was reachable from the link'
+        st_ = pp.evaluate("async ([t, f]) => (await fetch(`/api/p/${t}/files/${f}`)).status", [tok, marked['id']]); assert st_ == 200
+        pc.close(); dc.close()
+
     @step('Admin console on a phone')
     def _():
         ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, storage_state=admin_ctx.storage_state()).new_page()
