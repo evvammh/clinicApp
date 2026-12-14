@@ -6,7 +6,7 @@ import { withDr } from './util'
 import { enqueueDelete, startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
-  type Appointment, type ClinicTypeKey, type Med, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
+  type Appointment, type ClinicTypeKey, type Med, type Obs, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
 } from './data'
 
 export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'reports' | 'settings'
@@ -33,6 +33,7 @@ export interface Draft {
   meds: Med[]
   investigations: string[]
   advice: string[]
+  obs?: Obs
 }
 
 export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean }
@@ -393,7 +394,7 @@ export const useApp = create<State>((set, get) => ({
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
-      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice }),
+      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}) }),
     }
     set({
       patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),

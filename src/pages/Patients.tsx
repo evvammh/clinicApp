@@ -7,7 +7,8 @@ import { SampleBanner } from '../components/SampleBanner'
 import { openWhatsApp } from '../lib/util'
 import { ExerciseFigure } from '../components/Figure'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
-import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord } from '../lib/data'
+import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord, obsLine, pregnancyFrom } from '../lib/data'
+import { fmtDate as fmtIso, todayIst } from '../lib/plans'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -258,6 +259,7 @@ function VisitBody({ s }: { s: SessionRecord }) {
   return (
     <div className="flex-1 min-w-[220px] text-[13.5px] flex flex-col gap-1.5">
       {s.dx ? <div className="font-semibold">{s.dx}</div> : null}
+      {s.obs && obsLine(s.obs, s.date) ? <div className="text-ink-2">{obsLine(s.obs, s.date)}</div> : null}
       {s.complaints?.length ? <div className="text-ink-2">Complaints: {s.complaints.join(', ')}</div> : null}
       {s.meds?.length ? <ul className="flex flex-col gap-0.5">{s.meds.map((m) => <li key={m.name} className="text-ink-2">℞ {m.name} · {m.pattern} · {m.days} days{m.note ? ` · ${m.note}` : ''}</li>)}</ul> : null}
       {s.investigations?.length ? <div className="text-ink-2">Investigations: {s.investigations.join(', ')}</div> : null}
@@ -270,10 +272,28 @@ function VisitBody({ s }: { s: SessionRecord }) {
 
 function ConsultOverview({ p, visitWord }: { p: Patient; visitWord: string }) {
   const last = p.sessions[p.sessions.length - 1]
+  const lastObs = [...p.sessions].reverse().find((x) => x.obs)?.obs
+  const preg = lastObs?.pregnant ? pregnancyFrom(lastObs.lmp, todayIst()) : null
+  const vitals = p.sessions.filter((x) => x.obs && (x.obs.bpSys || x.obs.weight)).slice(-5).reverse()
   return (
     <Card>
       <CardTitle sub={p.sessions.length ? `${p.sessions.length} ${visitWord}${p.sessions.length === 1 ? '' : 's'} so far` : `No ${visitWord}s yet`}>Overview</CardTitle>
+      {preg && (
+        <div className="mb-4 rounded-[18px] grad text-white p-4 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div><div className="text-[12px] text-white/80">Pregnant · today</div><div className="text-[22px] font-bold tracking-[-0.02em]">{preg.weeks} weeks {preg.days} days</div></div>
+          <div><div className="text-[12px] text-white/80">EDD</div><div className="text-[17px] font-semibold">{fmtIso(preg.edd)}</div></div>
+          <div><div className="text-[12px] text-white/80">Trimester</div><div className="text-[17px] font-semibold">{['1st', '2nd', '3rd'][preg.trimester - 1]}</div></div>
+        </div>
+      )}
       <p className="text-[14px] text-ink-2">{p.condition}</p>
+      {vitals.length > 0 && (
+        <div className="mt-4">
+          <div className="text-[12.5px] font-semibold text-ink-2 mb-2">BP and weight</div>
+          <ul className="flex flex-col divide-y divide-line border border-line rounded-[14px] text-[13px]">
+            {vitals.map((v) => <li key={v.id} className="flex justify-between gap-3 px-3.5 py-2"><span className="text-ink-3">{fmtDate(v.date, { day: 'numeric', month: 'short' })}</span><span>{v.obs?.bpSys ? `BP ${v.obs.bpSys}/${v.obs.bpDia}` : ''}{v.obs?.bpSys && v.obs?.weight ? ' · ' : ''}{v.obs?.weight ? `${v.obs.weight} kg` : ''}</span></li>)}
+          </ul>
+        </div>
+      )}
       {last && (
         <div className="mt-4 rounded-[16px] border border-line p-4">
           <div className="text-[12.5px] font-semibold text-ink-2 mb-2">Last {visitWord} · {fmtDate(last.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>

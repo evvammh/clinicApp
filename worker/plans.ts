@@ -14,7 +14,7 @@ export const GRACE_DAYS = 7
 const METHODS = new Set(['cash', 'upi', 'bank', 'cheque', 'other'])
 const KINDS = new Set(['payment', 'extension', 'adjust'])
 /** Must match ClinicTypeKey in src/lib/data.ts. Only the admin can set or change a clinic's type. */
-export const CLINIC_TYPES = new Set(['physio', 'general', 'dental', 'paeds', 'derm', 'eye'])
+export const CLINIC_TYPES = new Set(['physio', 'general', 'gynae', 'dental', 'paeds', 'derm', 'eye'])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export type PlanStateName = 'active' | 'grace' | 'readonly' | 'none'

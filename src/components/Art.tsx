@@ -22,6 +22,7 @@ export function TypeIcon({ type, size = 22, color = 'currentColor' }: { type: Cl
   const p: Record<ClinicTypeKey, string> = {
     physio: 'M14 4.5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 7l-1 6 4 2 1 6M11 13l-4 1-2 6M12 9l5 1 2-3',
     general: 'M6 3v6a4 4 0 0 0 8 0V3M10 13v2a5 5 0 0 0 10 0v-3M22 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+    gynae: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12v9M9 18h6',
     dental: 'M8 3C5 3 3.5 5.5 4.5 9c.8 2.8 1 6 2 10 .6 2 2.5 2 2.8-.2L10 14h4l.7 4.8c.3 2.2 2.2 2.2 2.8.2 1-4 1.2-7.2 2-10C20.5 5.5 19 3 16 3c-1.6 0-2.6.8-4 .8S9.6 3 8 3z',
     paeds: 'M19 14a7 7 0 1 1-14 0 7 7 0 1 1 14 0M9.5 13h.01M14.5 13h.01M10 16.5a3 3 0 0 0 4 0M6 9.5a2.5 2.5 0 1 1 3.5-3.2M18 9.5a2.5 2.5 0 1 0-3.5-3.2',
     derm: 'M12 3s6 6.5 6 10.5a6 6 0 0 1-12 0C6 9.5 12 3 12 3zM19 3l.8 1.7 1.7.8-1.7.8L19 8l-.8-1.7-1.7-.8 1.7-.8z',
@@ -49,6 +50,7 @@ export function TypeScene({ type, className }: { type: ClinicTypeKey; className?
       <g style={{ animation: 'breathe 5s ease-in-out infinite', transformOrigin: '180px 140px' }}>
       {type === 'physio' && <PhysioScene />}
       {type === 'general' && <GeneralScene />}
+      {type === 'gynae' && <GynaeScene />}
       {type === 'dental' && <DentalScene />}
       {type === 'paeds' && <PaedsScene />}
       {type === 'derm' && <DermScene />}
@@ -126,6 +128,24 @@ function DermScene() {
     </g>
   )
 }
+function GynaeScene() {
+  // A 40-week ring filling up, with a heart in the middle and a small calendar
+  const r = 52, c = 2 * Math.PI * r
+  return (
+    <g>
+      <circle cx="160" cy="124" r={r} fill="rgb(var(--surface))" stroke="rgb(var(--accent) / .18)" strokeWidth="14" />
+      <circle cx="160" cy="124" r={r} fill="none" stroke={A} strokeWidth="14" strokeLinecap="round" strokeDasharray={`${c * 0.65} ${c}`} transform="rotate(-90 160 124)" />
+      <path d="M160 142s-22-12-22-27a11 11 0 0 1 22-4 11 11 0 0 1 22 4c0 15-22 27-22 27z" fill="url(#ball)" />
+      <g transform="translate(240 70)">
+        <rect width="76" height="70" rx="12" fill="rgb(var(--surface))" stroke="rgb(var(--ink))" strokeWidth="3" />
+        <rect width="76" height="20" rx="10" fill={A} />
+        <g fill="rgb(var(--ink) / .25)">{[0, 1, 2, 3].map((i) => [0, 1, 2].map((j) => <rect key={`${i}${j}`} x={10 + i * 15} y={28 + j * 13} width="9" height="8" rx="2" />))}</g>
+        <circle cx="44.5" cy="45" r="8" fill="none" stroke={A} strokeWidth="3" />
+      </g>
+    </g>
+  )
+}
+
 function EyeScene() {
   return (
     <g>

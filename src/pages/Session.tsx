@@ -6,7 +6,8 @@ import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft } from '../components/ui'
-import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, rupees, type Invoice, type Med, type Region } from '../lib/data'
+import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
+import { fmtDate, todayIst } from '../lib/plans'
 import { exById, useApp } from '../lib/store'
 import { sendPlan } from '../lib/plan'
 import { openWhatsApp, reasonFor } from '../lib/util'
@@ -403,6 +404,7 @@ function ConsultSession() {
       <PatientStrip />
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
+          {s.clinic.type === 'gynae' && <GynaeCard p={p} />}
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
@@ -471,6 +473,7 @@ function ConsultSession() {
               <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
+            {d.obs && obsLine(d.obs, todayIst()) && <div className="text-[12px] text-[#3c4a45] -mt-1">{obsLine(d.obs, todayIst())}</div>}
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
             {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
@@ -490,10 +493,70 @@ function ConsultSession() {
   )
 }
 
+/** Gynae and antenatal details: pregnancy dating from the LMP, G P L A, BP and weight. */
+function GynaeCard({ p }: { p: Patient }) {
+  const s = useApp()
+  const d = s.draft!
+  const o: Obs = d.obs ?? { pregnant: false }
+  const today = todayIst()
+  // Carry forward what doesn't change between visits (LMP, pregnancy, G P L A) from the last visit
+  useEffect(() => {
+    if (d.obs) return
+    const last = [...p.sessions].reverse().find((x) => x.obs)?.obs
+    s.updateDraft({ obs: last ? { pregnant: last.pregnant, lmp: last.lmp, g: last.g, p: last.p, l: last.l, a: last.a, cycle: last.cycle } : { pregnant: false } })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const set = (patch: Partial<Obs>) => s.updateDraft({ obs: { ...o, ...patch } })
+  const num = (v: string, max: number) => { const n = Number(v.replace(/[^\d.]/g, '')); return v === '' || !Number.isFinite(n) ? undefined : Math.min(max, n) }
+  const preg = o.pregnant ? pregnancyFrom(o.lmp, today) : null
+  const highBp = (o.bpSys ?? 0) >= 140 || (o.bpDia ?? 0) >= 90
+  const field = 'flex flex-col gap-1'
+  const lbl = 'text-[12px] font-semibold text-ink-2'
+  return (
+    <Card>
+      <CardTitle sub="Carried forward from the last visit where it applies" right={<Segmented value={o.pregnant ? 'yes' : 'no'} onChange={(v) => set({ pregnant: v === 'yes' })} options={[{ value: 'no', label: 'Not pregnant' }, { value: 'yes', label: 'Pregnant' }]} />}>Pregnancy & history</CardTitle>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className={field}><span className={lbl}>LMP (first day of last period)</span>
+            <Input type="date" aria-label="LMP" value={o.lmp ?? ''} max={today} onChange={(e) => set({ lmp: e.target.value || undefined })} className="!h-10 !w-[190px]" /></label>
+          {o.pregnant ? (
+            preg ? (
+              <div role="status" className="flex-1 min-w-[220px] rounded-[14px] bg-accent/[.08] px-4 py-2.5">
+                <div className="text-[15px] font-semibold">{preg.weeks} weeks {preg.days} days <span className="text-ink-3 font-normal text-[13px]">· {['1st', '2nd', '3rd'][preg.trimester - 1]} trimester</span></div>
+                <div className="text-[13px] text-ink-2">EDD {fmtDate(preg.edd)}</div>
+              </div>
+            ) : <div className="flex-1 min-w-[200px] text-[13px] text-ink-3">{o.lmp ? 'Check the LMP: it is more than 44 weeks ago or in the future.' : 'Enter the LMP to work out the EDD and weeks.'}</div>
+          ) : (
+            <div className={field}><span className={lbl}>Cycles</span>
+              <div className="flex gap-2">{(['Regular', 'Irregular'] as const).map((c) => <Chip key={c} on={o.cycle === c} onClick={() => set({ cycle: o.cycle === c ? undefined : c })}>{c}</Chip>)}</div></div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+          <div className={field}><span className={lbl}>Obstetric history</span>
+            <div className="flex gap-2">{(['g', 'p', 'l', 'a'] as const).map((k) => (
+              <label key={k} className="flex items-center gap-1"><span className="text-[13px] font-semibold text-ink-3 w-3">{k.toUpperCase()}</span>
+                <Input aria-label={{ g: 'Gravida', p: 'Para', l: 'Living children', a: 'Abortions' }[k]} inputMode="numeric" value={o[k] ?? ''} onChange={(e) => set({ [k]: num(e.target.value, 20) })} className="!h-10 !w-[46px] text-center" /></label>
+            ))}</div></div>
+          <div className={field}><span className={lbl}>BP (mmHg)</span>
+            <div className="flex items-center gap-1.5">
+              <Input aria-label="BP systolic" inputMode="numeric" value={o.bpSys ?? ''} onChange={(e) => set({ bpSys: num(e.target.value, 260) })} className="!h-10 !w-[58px] text-center" placeholder="120" />
+              <span className="text-ink-3">/</span>
+              <Input aria-label="BP diastolic" inputMode="numeric" value={o.bpDia ?? ''} onChange={(e) => set({ bpDia: num(e.target.value, 160) })} className="!h-10 !w-[58px] text-center" placeholder="80" />
+              {highBp && <Badge tone="bad">High</Badge>}
+            </div></div>
+          <label className={field}><span className={lbl}>Weight (kg)</span>
+            <Input aria-label="Weight" inputMode="decimal" value={o.weight ?? ''} onChange={(e) => set({ weight: num(e.target.value, 250) })} className="!h-10 !w-[72px] text-center" placeholder="60" /></label>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 /** The prescription as a WhatsApp message. */
-function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText }: { clinic: string; doctor: string; creds: string; patient: string; d: { complaints: string[]; dx: string; meds: Med[]; investigations: string[]; advice: string[] }; hi: boolean; adviceText: (en: string) => string }) {
+function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText }: { clinic: string; doctor: string; creds: string; patient: string; d: { complaints: string[]; dx: string; meds: Med[]; investigations: string[]; advice: string[]; obs?: Obs }; hi: boolean; adviceText: (en: string) => string }) {
   const L = hi ? { c: 'शिकायत', dx: 'निदान', m: 'दवाइयाँ', days: 'दिन', t: 'जाँच', a: 'सलाह' } : { c: 'Complaints', dx: 'Diagnosis', m: 'Medicines', days: 'days', t: 'Investigations', a: 'Advice' }
   const lines = [`*${clinic}*`, [doctor, creds].filter(Boolean).join(' · '), new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), '', patient]
+  if (d.obs && obsLine(d.obs, todayIst())) lines.push(obsLine(d.obs, todayIst()))
   if (d.complaints.length) lines.push(`${L.c}: ${d.complaints.join(', ')}`)
   if (d.dx) lines.push(`${L.dx}: ${d.dx}`)
   if (d.meds.length) { lines.push('', `*℞ ${L.m}*`); d.meds.forEach((m, i) => lines.push(`${i + 1}. ${m.name} — ${m.pattern} × ${m.days} ${L.days}${m.note ? ` (${m.note})` : ''}`)) }

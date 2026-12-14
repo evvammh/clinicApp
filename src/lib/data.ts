@@ -1,6 +1,6 @@
 // Sample data for the front-end prototype. No backend yet: everything lives here and in the store.
 
-export type ClinicTypeKey = 'physio' | 'general' | 'dental' | 'paeds' | 'derm' | 'eye'
+export type ClinicTypeKey = 'physio' | 'general' | 'gynae' | 'dental' | 'paeds' | 'derm' | 'eye'
 
 export interface ClinicType {
   key: ClinicTypeKey
@@ -46,6 +46,18 @@ export const CLINIC_TYPES: Record<ClinicTypeKey, ClinicType> = {
     advice: [{ en: 'Plenty of fluids', hi: 'खूब पानी पिएँ' }, { en: 'Rest for 2 days', hi: '2 दिन आराम करें' }, { en: 'Come back if fever is above 102°F', hi: '102°F से ऊपर बुखार हो तो तुरंत आएँ' }],
     aiSuggest: 'From your past viral fever visits: add Cetirizine 10 mg at night for 5 days.',
     reasons: ['Fever, 3 days', 'BP follow-up', 'Cough, 5 days', 'Diabetes review', 'Headache'],
+  },
+  gynae: {
+    key: 'gynae', label: 'Gynaecology & obstetrics', short: 'Gynae', accent: '147 51 234', accentInk: '107 33 168', accent2: '244 114 182', inkDark: '216 180 254',
+    blurb: 'Pregnancy dating from the LMP, G P L A, BP and weight on every visit.', ready: false,
+    clinicName: 'Aarna Women\u2019s Clinic', doctor: 'Dr. Meera Iyer', initials: 'MI', quals: 'MBBS, MS (Obs & Gynae)', visitWord: 'visit',
+    setup: ['EDD and pregnancy weeks worked out from the LMP', 'G P L A, BP and weight on every visit', 'Antenatal tests by trimester', 'Prescriptions in Hindi or English on WhatsApp'],
+    fee: 700, complaints: ['Routine antenatal check-up', 'Missed period', 'Irregular periods', 'Heavy bleeding', 'Painful periods', 'White discharge', 'Pelvic pain', 'Nausea and vomiting'],
+    dx: ['Normal pregnancy', 'PCOS', 'Dysmenorrhoea', 'Menorrhagia', 'Vaginal infection', 'Anaemia in pregnancy', 'UTI'],
+    meds: [{ name: 'Folic acid 5 mg', pattern: '1-0-0', days: 30 }, { name: 'Iron + folic acid', pattern: '0-1-0', days: 30 }, { name: 'Calcium 500 mg + vitamin D3', pattern: '0-0-1', days: 30 }, { name: 'Mefenamic acid 500 mg', pattern: 'SOS', days: 3 }],
+    advice: [{ en: 'Take iron tablets after food', hi: 'आयरन की गोली खाने के बाद लें' }, { en: 'Drink 3 litres of water a day', hi: 'दिन में 3 लीटर पानी पिएँ' }, { en: 'Count baby movements every day', hi: 'रोज़ बच्चे की हलचल गिनें' }, { en: 'Come at once if there is bleeding or severe pain', hi: 'खून आए या तेज़ दर्द हो तो तुरंत आएँ' }],
+    aiSuggest: 'From your past antenatal visits: Calcium 500 mg + vitamin D3 at night from the second trimester.',
+    reasons: ['Antenatal visit, 24 weeks', 'Irregular periods', 'PCOS follow-up', 'Antenatal visit, 12 weeks', 'White discharge'],
   },
   dental: {
     key: 'dental', label: 'Dental', short: 'Dental', accent: '2 132 199', accentInk: '3 105 161', accent2: '45 212 191', inkDark: '125 211 252',
@@ -93,7 +105,7 @@ export const CLINIC_TYPES: Record<ClinicTypeKey, ClinicType> = {
   },
 }
 
-export const TYPE_ORDER: ClinicTypeKey[] = ['physio', 'general', 'dental', 'paeds', 'derm', 'eye']
+export const TYPE_ORDER: ClinicTypeKey[] = ['physio', 'general', 'gynae', 'dental', 'paeds', 'derm', 'eye']
 
 // ---------- Physiotherapy ----------
 
@@ -158,6 +170,37 @@ export interface SessionRecord {
   meds?: Med[]
   investigations?: string[]
   advice?: string[]
+  /** Gynaecology & obstetrics */
+  obs?: Obs
+}
+
+/** Gynae and antenatal details for one visit. Dates are YYYY-MM-DD. */
+export interface Obs { pregnant: boolean; lmp?: string; g?: number; p?: number; l?: number; a?: number; bpSys?: number; bpDia?: number; weight?: number; cycle?: 'Regular' | 'Irregular' }
+
+const dayMs = 864e5
+const toUtc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))
+/** Pregnancy dating from the LMP (Naegele's rule: EDD is LMP + 280 days). Null if the LMP is not plausible. */
+export function pregnancyFrom(lmp: string | undefined, on: string) {
+  if (!lmp || !/^\d{4}-\d{2}-\d{2}$/.test(lmp)) return null
+  const ga = Math.round((toUtc(on) - toUtc(lmp)) / dayMs)
+  if (ga < 0 || ga > 308) return null
+  const edd = new Date(toUtc(lmp) + 280 * dayMs).toISOString().slice(0, 10)
+  const weeks = Math.floor(ga / 7)
+  return { edd, weeks, days: ga % 7, trimester: weeks < 14 ? 1 : weeks < 28 ? 2 : 3 }
+}
+const short = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** One line for prescriptions and history, e.g. "LMP 2 Jun 2026 · EDD 9 Mar 2027 · 27w 3d · G2 P1 L1 A0 · BP 120/80 · Wt 62 kg". */
+export function obsLine(o: Obs | undefined, on: string) {
+  if (!o) return ''
+  const parts: string[] = []
+  const preg = o.pregnant ? pregnancyFrom(o.lmp, on) : null
+  if (o.lmp) parts.push(`LMP ${short(o.lmp)}`)
+  if (preg) parts.push(`EDD ${short(preg.edd)}`, `${preg.weeks}w ${preg.days}d`)
+  else if (o.cycle) parts.push(`${o.cycle} cycles`)
+  if ([o.g, o.p, o.l, o.a].some((v) => v !== undefined)) parts.push(`G${o.g ?? 0} P${o.p ?? 0} L${o.l ?? 0} A${o.a ?? 0}`)
+  if (o.bpSys && o.bpDia) parts.push(`BP ${o.bpSys}/${o.bpDia}`)
+  if (o.weight) parts.push(`Wt ${o.weight} kg`)
+  return parts.join(' · ')
 }
 
 /** A medicine line on a prescription. `note` is how to take it, e.g. "After food". */
@@ -169,6 +212,7 @@ export const MED_NOTES = ['After food', 'Before food', 'Empty stomach', 'At bedt
 export const TESTS: Record<ClinicTypeKey, string[]> = {
   physio: ['X-ray', 'MRI', 'Vitamin D', 'Vitamin B12', 'Uric acid', 'Nerve conduction study'],
   general: ['CBC', 'Blood sugar (fasting)', 'Blood sugar (PP)', 'HbA1c', 'Lipid profile', 'Thyroid profile (TSH)', 'LFT', 'KFT', 'Urine routine', 'Chest X-ray', 'ECG'],
+  gynae: ['CBC', 'Blood group & Rh', 'TSH', 'Urine routine', 'Blood sugar (fasting)', 'OGTT (75 g)', 'HIV, HBsAg, VDRL', 'NT scan', 'Anomaly scan', 'Growth scan', 'Pelvic ultrasound', 'Pap smear'],
   dental: ['IOPA X-ray', 'OPG', 'CBCT', 'Blood sugar (random)', 'CBC', 'BT / CT'],
   paeds: ['CBC', 'CRP', 'Urine routine', 'Stool routine', 'Dengue NS1', 'Widal', 'Chest X-ray'],
   derm: ['KOH mount', 'CBC', 'Thyroid profile (TSH)', 'Blood sugar (fasting)', 'Vitamin D', 'Patch test', 'Skin biopsy'],
