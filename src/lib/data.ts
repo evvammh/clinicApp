@@ -155,8 +155,24 @@ export interface SessionRecord {
   /** Visits in non-physio clinics (general visit screen) */
   complaints?: string[]
   dx?: string
-  meds?: { name: string; pattern: string; days: number }[]
+  meds?: Med[]
+  investigations?: string[]
   advice?: string[]
+}
+
+/** A medicine line on a prescription. `note` is how to take it, e.g. "After food". */
+export interface Med { name: string; pattern: string; days: number; note?: string }
+export const MED_PATTERNS = ['1-0-1', '1-1-1', '1-0-0', '0-0-1', '0-1-0', '1-1-1-1', 'SOS', 'Once a week']
+export const MED_NOTES = ['After food', 'Before food', 'Empty stomach', 'At bedtime', 'Apply locally', 'In both eyes']
+
+/** Common investigations for each clinic type; doctors can add their own, which are remembered. */
+export const TESTS: Record<ClinicTypeKey, string[]> = {
+  physio: ['X-ray', 'MRI', 'Vitamin D', 'Vitamin B12', 'Uric acid', 'Nerve conduction study'],
+  general: ['CBC', 'Blood sugar (fasting)', 'Blood sugar (PP)', 'HbA1c', 'Lipid profile', 'Thyroid profile (TSH)', 'LFT', 'KFT', 'Urine routine', 'Chest X-ray', 'ECG'],
+  dental: ['IOPA X-ray', 'OPG', 'CBCT', 'Blood sugar (random)', 'CBC', 'BT / CT'],
+  paeds: ['CBC', 'CRP', 'Urine routine', 'Stool routine', 'Dengue NS1', 'Widal', 'Chest X-ray'],
+  derm: ['KOH mount', 'CBC', 'Thyroid profile (TSH)', 'Blood sugar (fasting)', 'Vitamin D', 'Patch test', 'Skin biopsy'],
+  eye: ['Refraction', 'IOP', 'Fundus examination', 'OCT', 'Visual field', 'Blood sugar (fasting)'],
 }
 
 export interface Pkg { id: string; name: string; sessions: number; price: number; validityDays: number }

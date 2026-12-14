@@ -6,7 +6,7 @@ import { withDr } from './util'
 import { enqueueDelete, startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
-  type Appointment, type ClinicTypeKey, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
+  type Appointment, type ClinicTypeKey, type Med, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
 } from './data'
 
 export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'reports' | 'settings'
@@ -30,7 +30,8 @@ export interface Draft {
   // consult (non-physio)
   complaints: string[]
   dx: string
-  meds: { name: string; pattern: string; days: number }[]
+  meds: Med[]
+  investigations: string[]
   advice: string[]
 }
 
@@ -41,7 +42,9 @@ export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app' | 'admin'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
-interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
+/** What a clinic has typed in visits, offered again as one-tap choices. */
+export interface Favs { meds?: Med[]; tests?: string[]; complaints?: string[]; dx?: string[]; advice?: string[] }
+interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; favs?: Favs; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
   plan: PlanSummary | null
@@ -94,6 +97,8 @@ interface State {
   go: (v: View, patientId?: string) => void
   setClinic: (c: Partial<Clinic>) => void
   setType: (t: ClinicTypeKey) => void
+  /** Keep something a doctor typed, so it is a one-tap choice next time. */
+  rememberFav: <K extends keyof Favs>(kind: K, value: NonNullable<Favs[K]>[number]) => void
   toggleAi: () => void
   toggleOffline: () => void
   setLang: (l: 'en' | 'hi') => void
@@ -295,6 +300,17 @@ export const useApp = create<State>((set, get) => ({
     set({ clinic, draft: null, fee: ct.fee })
     writeStored(clinic)
   },
+  rememberFav: (kind, value) => {
+    const c = get().clinic
+    const list = (c.favs?.[kind] ?? []) as unknown[]
+    const key = (v: unknown) => (typeof v === 'string' ? v : (v as Med).name).trim().toLowerCase()
+    const next = [value, ...list.filter((v) => key(v) !== key(value))].slice(0, 80)
+    const favs = { ...c.favs, [kind]: next }
+    set({ clinic: { ...c, favs } })
+    // The owner's clinic settings are saved by sync; other doctors save just their favourites
+    const s = get()
+    if (s.mode === 'app' && s.user?.role !== 'owner') void api('clinic/favs', { method: 'PUT', body: { favs } }).catch(() => {})
+  },
   toggleAi: () => set({ ai: !get().ai }),
   toggleOffline: () => {
     const s = get()
@@ -329,7 +345,7 @@ export const useApp = create<State>((set, get) => ({
     const draft: Draft = {
       apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
       modalities: last?.modalities ?? [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false,
-      complaints: [], dx: '', meds: [], advice: [],
+      complaints: [], dx: '', meds: [], investigations: [], advice: [],
     }
     set({
       draft, patientId: p.id, checkoutOpen: false,
@@ -377,7 +393,7 @@ export const useApp = create<State>((set, get) => ({
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
-      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, advice: d.advice }),
+      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice }),
     }
     set({
       patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
@@ -420,7 +436,7 @@ async function enterApp(me: Me) {
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
   if (me.user.superadmin) { set({ mode: 'admin', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
   const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
   const a = assemble(data)
   // The clinic type is set by the Sahaj admin; anything unknown falls back to physiotherapy
@@ -428,7 +444,7 @@ async function enterApp(me: Me) {
   applyTheme(type)
   set({
     user: me.user,
-    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
+    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', favs: d.favs ?? {}, address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,

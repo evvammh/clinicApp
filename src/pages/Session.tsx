@@ -5,11 +5,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
-import { Avatar, Badge, Button, Card, CardTitle, Chip, Modal, Ring, Segmented, Sparkline, Stepper, soft } from '../components/ui'
-import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MODALITIES, REGIONS, rupees, type Invoice, type Region } from '../lib/data'
+import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft } from '../components/ui'
+import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, rupees, type Invoice, type Med, type Region } from '../lib/data'
 import { exById, useApp } from '../lib/store'
 import { sendPlan } from '../lib/plan'
-import { reasonFor } from '../lib/util'
+import { openWhatsApp, reasonFor } from '../lib/util'
 
 const NEXT = ['Tomorrow', 'In 2 days', 'In 3 days', 'Next week']
 const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
@@ -336,21 +336,67 @@ function Checkout() {
   )
 }
 
-// ---------- Consult layout for the other clinic types (template preview) ----------
+// ---------- General visit screen for the other clinic types ----------
 
-const PATTERNS = ['1-0-1', '1-1-1', '0-0-1', '1-0-0', 'SOS']
+/** Built-in choices first, then what this clinic has typed before, then anything already picked. */
+function merge(...lists: (string[] | undefined)[]) {
+  const seen = new Set<string>(); const out: string[] = []
+  for (const l of lists) for (const v of l ?? []) { const k = v.trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); out.push(v.trim()) } }
+  return out
+}
+
+/** A small "type and add" box; Enter adds. */
+function AddBox({ label, placeholder, onAdd, list }: { label: string; placeholder: string; onAdd: (v: string) => void; list?: string }) {
+  const [v, setV] = useState('')
+  const add = () => { const t = v.trim(); if (t) { onAdd(t); setV('') } }
+  return (
+    <div className="flex gap-2 mt-3">
+      <Input aria-label={label} value={v} list={list} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder={placeholder} className="flex-1 !h-10" />
+      <Button size="sm" className="!h-10" onClick={add} disabled={!v.trim()}><Plus size={15} />Add</Button>
+    </div>
+  )
+}
 
 function ConsultSession() {
   const s = useApp()
   const d = s.draft!
   const ct = CLINIC_TYPES[s.clinic.type]
   const p = s.patients.find((x) => x.id === d.patientId)!
+  const favs = s.clinic.favs ?? {}
   const hi = s.lang === 'hi'
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
   const sug = ct.meds.find((m) => ct.aiSuggest.includes(m.name.split(' ')[0]))
   // The suggestion text is written for the demo; it is not drawn from real past visits, so real clinics don't see it
   const showSug = s.mode === 'demo' && s.ai && s.aiPlugins.progression && d.dx === ct.dx[0] && sug && !d.meds.some((m) => m.name === sug.name)
-  const setMed = (name: string, patch: Partial<{ pattern: string; days: number }>) => s.updateDraft({ meds: d.meds.map((m) => (m.name === name ? { ...m, ...patch } : m)) })
+  const setMed = (name: string, patch: Partial<Med>) => s.updateDraft({ meds: d.meds.map((m) => (m.name === name ? { ...m, ...patch } : m)) })
+
+  const complaints = merge(ct.complaints, favs.complaints, d.complaints)
+  const dxs = merge(ct.dx, favs.dx, d.dx ? [d.dx] : [])
+  const tests = merge(TESTS[s.clinic.type], favs.tests, d.investigations)
+  const advice = merge(ct.advice.map((a) => a.en), favs.advice, d.advice)
+  const favMeds = [...ct.meds, ...(favs.meds ?? []).filter((m) => !ct.meds.some((x) => x.name.toLowerCase() === m.name.toLowerCase()))]
+  const adviceText = (en: string) => (hi ? ct.advice.find((a) => a.en === en)?.hi ?? en : en)
+
+  // New medicine form
+  const [mName, setMName] = useState('')
+  const [mPattern, setMPattern] = useState('1-0-1')
+  const [mDays, setMDays] = useState(5)
+  const [mNote, setMNote] = useState('After food')
+  const addMed = (m: Med) => {
+    if (d.meds.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) { s.toast(`${m.name} is already on the prescription`); return }
+    s.updateDraft({ meds: [...d.meds, m] })
+  }
+  const addTyped = () => {
+    const name = mName.trim(); if (!name) return
+    const known = favMeds.find((x) => x.name.toLowerCase() === name.toLowerCase())
+    const m: Med = { name: known?.name ?? name, pattern: mPattern, days: mDays, note: mNote || undefined }
+    addMed(m); s.rememberFav('meds', m); setMName('')
+  }
+
+  const share = () => {
+    if (s.mode !== 'app') { s.toast('Prescription sent on WhatsApp'); return }
+    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText }))
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -359,17 +405,19 @@ function ConsultSession() {
         <div className="flex flex-col gap-5">
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
-            <div className="flex flex-wrap gap-2">{ct.complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
+            <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
+            <AddBox label="Add a complaint" placeholder="Type a complaint, e.g. Pain for 3 days" onAdd={(v) => { if (!d.complaints.includes(v)) s.updateDraft({ complaints: [...d.complaints, v] }); s.rememberFav('complaints', v) }} />
           </Card>
           <Card>
             <CardTitle>Diagnosis</CardTitle>
-            <div className="flex flex-wrap gap-2">{ct.dx.map((c) => <Chip key={c} on={d.dx === c} onClick={() => s.updateDraft({ dx: d.dx === c ? '' : c })}>{c}</Chip>)}</div>
+            <div className="flex flex-wrap gap-2">{dxs.map((c) => <Chip key={c} on={d.dx === c} onClick={() => s.updateDraft({ dx: d.dx === c ? '' : c })}>{c}</Chip>)}</div>
+            <AddBox label="Add a diagnosis" placeholder="Type a diagnosis" onAdd={(v) => { s.updateDraft({ dx: v }); s.rememberFav('dx', v) }} />
           </Card>
           <Card>
-            <CardTitle sub="Tap a favourite to add">Medicines</CardTitle>
-            <div className="flex flex-wrap gap-2 mb-4">{ct.meds.map((m) => {
+            <CardTitle sub="Tap a favourite, or type any medicine">Medicines</CardTitle>
+            <div className="flex flex-wrap gap-2 mb-4">{favMeds.map((m) => {
               const added = d.meds.some((x) => x.name === m.name)
-              return <button key={m.name} type="button" disabled={added} onClick={() => s.updateDraft({ meds: [...d.meds, { ...m }] })} className={clsx('h-9 px-3 rounded-[10px] text-[13px] font-medium border inline-flex items-center gap-1.5', added ? 'bg-accent/10 border-transparent text-accent-ink' : 'bg-surface-2 border-line-2 hover:border-accent')}>{added ? <Check size={14} /> : <Plus size={14} />}{m.name}</button>
+              return <button key={m.name} type="button" disabled={added} onClick={() => addMed({ ...m })} className={clsx('h-9 px-3 rounded-[10px] text-[13px] font-medium border inline-flex items-center gap-1.5', added ? 'bg-accent/10 border-transparent text-accent-ink' : 'bg-surface-2 border-line-2 hover:border-accent')}>{added ? <Check size={14} /> : <Plus size={14} />}{m.name}</button>
             })}</div>
             {showSug && sug && (
               <div className="rise mb-4 rounded-[18px] border border-dashed border-accent p-4 flex flex-wrap items-center gap-3">
@@ -377,13 +425,26 @@ function ConsultSession() {
                 <Button size="sm" variant="primary" onClick={() => s.updateDraft({ meds: [...d.meds, { ...sug }] })}>Add</Button>
               </div>
             )}
+            <form onSubmit={(e) => { e.preventDefault(); addTyped() }} className="mb-4 rounded-[16px] bg-ink/[.03] border border-line p-3 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_88px_minmax(0,1fr)_auto] gap-2 items-end">
+              <label className="col-span-full flex flex-col gap-1"><span className="text-[12px] font-semibold text-ink-2">Medicine</span>
+                <Input aria-label="Medicine name" list="rx-meds" value={mName} onChange={(e) => setMName(e.target.value)} placeholder="e.g. Azithromycin 500 mg" className="!h-10" /></label>
+              <datalist id="rx-meds">{favMeds.map((m) => <option key={m.name} value={m.name} />)}</datalist>
+              <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-ink-2">Dose</span>
+                <Select aria-label="Dose pattern" value={mPattern} onChange={(e) => setMPattern(e.target.value)} className="!h-10">{MED_PATTERNS.map((x) => <option key={x}>{x}</option>)}</Select></label>
+              <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-ink-2">Days</span>
+                <Input aria-label="Number of days" inputMode="numeric" value={String(mDays)} onChange={(e) => setMDays(Math.min(365, Number(e.target.value.replace(/\D/g, '')) || 0))} className="!h-10" /></label>
+              <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-ink-2">How to take</span>
+                <Select aria-label="How to take" value={mNote} onChange={(e) => setMNote(e.target.value)} className="!h-10"><option value="">—</option>{MED_NOTES.map((x) => <option key={x}>{x}</option>)}</Select></label>
+              <Button type="submit" variant="primary" className="col-span-2 sm:col-span-1 !h-10 whitespace-nowrap" disabled={!mName.trim() || mDays < 1}><Plus size={15} />Add medicine</Button>
+            </form>
             {d.meds.length > 0 && (
               <ul className="border border-line rounded-[18px] divide-y divide-line">
                 {d.meds.map((m) => (
                   <li key={m.name} className="flex flex-wrap items-center gap-3 p-3">
                     <span className="flex-1 min-w-[160px] text-[14px] font-semibold">{m.name}</span>
-                    <button type="button" onClick={() => setMed(m.name, { pattern: PATTERNS[(PATTERNS.indexOf(m.pattern) + 1) % PATTERNS.length] })} className="h-9 min-w-[64px] px-3 rounded-[10px] border border-accent/50 text-accent-ink num font-semibold text-[13px]">{m.pattern}</button>
-                    <Stepper label="days" value={m.days} min={1} max={90} onChange={(v) => setMed(m.name, { days: v })} unit="days" w="w-[64px]" />
+                    <Select aria-label={`Dose for ${m.name}`} value={m.pattern} onChange={(e) => setMed(m.name, { pattern: e.target.value })} className="!h-9 !w-auto num">{merge(MED_PATTERNS, [m.pattern]).map((x) => <option key={x}>{x}</option>)}</Select>
+                    <Stepper label="days" value={m.days} min={1} max={365} onChange={(v) => setMed(m.name, { days: v })} unit="days" w="w-[64px]" />
+                    <Select aria-label={`How to take ${m.name}`} value={m.note ?? ''} onChange={(e) => setMed(m.name, { note: e.target.value || undefined })} className="!h-9 !w-auto"><option value="">—</option>{merge(MED_NOTES, m.note ? [m.note] : []).map((x) => <option key={x}>{x}</option>)}</Select>
                     <button type="button" aria-label={`Remove ${m.name}`} onClick={() => s.updateDraft({ meds: d.meds.filter((x) => x.name !== m.name) })} className="w-9 h-9 rounded-lg text-ink-3 hover:bg-bad-bg hover:text-bad-ink flex items-center justify-center"><Trash2 size={16} /></button>
                   </li>
                 ))}
@@ -391,28 +452,35 @@ function ConsultSession() {
             )}
           </Card>
           <Card>
+            <CardTitle sub="Tests to get done">Investigations</CardTitle>
+            <div className="flex flex-wrap gap-2">{tests.map((t) => <Chip key={t} on={d.investigations.includes(t)} onClick={() => s.updateDraft({ investigations: toggle(d.investigations, t) })}>{t}</Chip>)}</div>
+            <AddBox label="Add an investigation" placeholder="Type a test, e.g. Serum creatinine" onAdd={(v) => { if (!d.investigations.includes(v)) s.updateDraft({ investigations: [...d.investigations, v] }); s.rememberFav('tests', v) }} />
+          </Card>
+          <Card>
             <CardTitle>Advice</CardTitle>
-            <div className="flex flex-wrap gap-2">{ct.advice.map((a) => <Chip key={a.en} on={d.advice.includes(a.en)} onClick={() => s.updateDraft({ advice: toggle(d.advice, a.en) })}>{a.en}</Chip>)}</div>
+            <div className="flex flex-wrap gap-2">{advice.map((a) => <Chip key={a} on={d.advice.includes(a)} onClick={() => s.updateDraft({ advice: toggle(d.advice, a) })}>{a}</Chip>)}</div>
+            <AddBox label="Add advice" placeholder="Type advice for the patient" onAdd={(v) => { if (!d.advice.includes(v)) s.updateDraft({ advice: [...d.advice, v] }); s.rememberFav('advice', v) }} />
           </Card>
         </div>
         <div className="xl:sticky xl:top-[88px] flex flex-col gap-3">
           <div className="flex items-center justify-between"><h2 className="text-[15px] font-semibold">Prescription</h2>
             <Segmented value={s.lang} onChange={s.setLang} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी' }]} /></div>
-          <article className="bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3">
+          <article className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Prescription">
             <div className="flex justify-between gap-3 border-b-2 border-accent pb-3">
-              <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-ink-3">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div>
-              <div className="text-right text-[11.5px] text-ink-3">{s.clinic.name}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+              <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div>
+              <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
-            <div className="text-[12.5px] text-ink-2"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
+            <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
-            {d.meds.length === 0 && <div className="text-[13px] text-ink-3">Medicines you add will show here.</div>}
-            {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-ink-2">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}</span></div>)}
-            {d.advice.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'सलाह' : 'Advice'}</strong>{ct.advice.filter((a) => d.advice.includes(a.en)).map((a) => <div key={a.en}>• {hi ? a.hi : a.en}</div>)}</div>}
+            {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
+            {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}
+            {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'जाँच' : 'Investigations'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
+            {d.advice.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'सलाह' : 'Advice'}</strong>{d.advice.map((a) => <div key={a}>• {adviceText(a)}</div>)}</div>}
           </article>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => s.toast('Prescription sent on WhatsApp')}><Send size={16} />WhatsApp</Button>
-            <Button onClick={() => s.toast('Sent to the front-desk printer')}><Printer size={16} />Print</Button>
+            <Button onClick={share}><Send size={16} />WhatsApp</Button>
+            <Button onClick={() => (s.mode === 'app' ? window.print() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)}>Finish visit and bill</Button>
         </div>
@@ -420,6 +488,18 @@ function ConsultSession() {
       <Checkout />
     </div>
   )
+}
+
+/** The prescription as a WhatsApp message. */
+function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText }: { clinic: string; doctor: string; creds: string; patient: string; d: { complaints: string[]; dx: string; meds: Med[]; investigations: string[]; advice: string[] }; hi: boolean; adviceText: (en: string) => string }) {
+  const L = hi ? { c: 'शिकायत', dx: 'निदान', m: 'दवाइयाँ', days: 'दिन', t: 'जाँच', a: 'सलाह' } : { c: 'Complaints', dx: 'Diagnosis', m: 'Medicines', days: 'days', t: 'Investigations', a: 'Advice' }
+  const lines = [`*${clinic}*`, [doctor, creds].filter(Boolean).join(' · '), new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), '', patient]
+  if (d.complaints.length) lines.push(`${L.c}: ${d.complaints.join(', ')}`)
+  if (d.dx) lines.push(`${L.dx}: ${d.dx}`)
+  if (d.meds.length) { lines.push('', `*℞ ${L.m}*`); d.meds.forEach((m, i) => lines.push(`${i + 1}. ${m.name} — ${m.pattern} × ${m.days} ${L.days}${m.note ? ` (${m.note})` : ''}`)) }
+  if (d.investigations.length) { lines.push('', `*${L.t}*`); d.investigations.forEach((t) => lines.push(`• ${t}`)) }
+  if (d.advice.length) { lines.push('', `*${L.a}*`); d.advice.forEach((a) => lines.push(`• ${adviceText(a)}`)) }
+  return lines.join('\n')
 }
 
 

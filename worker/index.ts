@@ -121,6 +121,19 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ token })
   }
 
+  // Doctors (not only the owner) save what they typed in visits, so it is offered again next time
+  if (p === '/api/clinic/favs' && m === 'PUT') {
+    if (!clinical) return json({ error: 'Not allowed.' }, 403)
+    const body = await readJson(req)
+    const f = body?.favs ?? {}
+    const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x: string) => x.slice(0, 120)).slice(0, 80) : [])
+    const meds = Array.isArray(f.meds) ? f.meds.filter((x: any) => x && typeof x.name === 'string').slice(0, 80).map((x: any) => ({ name: String(x.name).slice(0, 120), pattern: String(x.pattern ?? '').slice(0, 20), days: Math.max(1, Math.min(365, Number(x.days) || 1)), ...(x.note ? { note: String(x.note).slice(0, 60) } : {}) })) : []
+    const favs = { meds, tests: strs(f.tests), complaints: strs(f.complaints), dx: strs(f.dx), advice: strs(f.advice) }
+    const row = await env.DB.prepare('SELECT data FROM clinics WHERE id = ?').bind(s.clinicId).first<{ data: string }>()
+    const data = { ...JSON.parse(row?.data ?? '{}'), favs }
+    await env.DB.prepare('UPDATE clinics SET data = ? WHERE id = ?').bind(JSON.stringify(data), s.clinicId).run()
+    return json({ ok: true })
+  }
   if (p === '/api/clinic' && m === 'PUT') {
     if (!owner) return json({ error: 'Only the clinic owner can change clinic settings.' }, 403)
     const body = await readJson(req)

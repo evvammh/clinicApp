@@ -259,7 +259,8 @@ function VisitBody({ s }: { s: SessionRecord }) {
     <div className="flex-1 min-w-[220px] text-[13.5px] flex flex-col gap-1.5">
       {s.dx ? <div className="font-semibold">{s.dx}</div> : null}
       {s.complaints?.length ? <div className="text-ink-2">Complaints: {s.complaints.join(', ')}</div> : null}
-      {s.meds?.length ? <ul className="flex flex-col gap-0.5">{s.meds.map((m) => <li key={m.name} className="text-ink-2">℞ {m.name} · {m.pattern} · {m.days} days</li>)}</ul> : null}
+      {s.meds?.length ? <ul className="flex flex-col gap-0.5">{s.meds.map((m) => <li key={m.name} className="text-ink-2">℞ {m.name} · {m.pattern} · {m.days} days{m.note ? ` · ${m.note}` : ''}</li>)}</ul> : null}
+      {s.investigations?.length ? <div className="text-ink-2">Investigations: {s.investigations.join(', ')}</div> : null}
       {s.advice?.length ? <div className="text-ink-3 text-[12.5px]">Advice: {s.advice.join('; ')}</div> : null}
       {!s.dx && !s.complaints?.length && !s.meds?.length ? <div>{s.note}</div> : null}
       <div className="text-ink-3 text-[12.5px]">{s.by}</div>

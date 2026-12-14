@@ -262,6 +262,27 @@ with sync_playwright() as p:
         expect(dp.get_by_text('Complaints').first).to_be_visible(timeout=10000)
         dp.get_by_role('button', name='Toothache', exact=True).click()
         dp.get_by_role('button', name='Dental caries', exact=True).click()
+        # the doctor types their own complaint, medicine and investigations
+        dp.get_by_label('Add a complaint').press_sequentially('Pain on chewing')
+        dp.get_by_label('Add a complaint').press('Enter')
+        dp.get_by_label('Medicine name').press_sequentially('Metronidazole 400 mg')
+        dp.get_by_label('Dose pattern').select_option('1-1-1')
+        dp.get_by_label('Number of days').fill('7')
+        dp.get_by_label('How to take').select_option('After food')
+        dp.get_by_role('button', name='Add medicine').click()
+        dp.get_by_role('button', name='OPG', exact=True).click()
+        dp.get_by_label('Add an investigation').press_sequentially('HbA1c')
+        dp.get_by_role('button', name='Add', exact=True).nth(2).click()
+        rx = dp.get_by_role('article', name='Prescription')
+        for t in ['Pain on chewing', 'Metronidazole 400 mg', '1-1-1 · 7 days · After food', 'Investigations', 'OPG', 'HbA1c']:
+            expect(rx).to_contain_text(t)
+        dctx.route('https://wa.me/**', lambda r: r.fulfill(status=200, content_type='text/html', body='<html></html>'))
+        with dctx.expect_page() as wa:
+            dp.get_by_role('button', name='WhatsApp', exact=True).last.click()
+        import urllib.parse
+        url = urllib.parse.unquote(wa.value.url)
+        assert '9812345678' in url and 'Metronidazole 400 mg — 1-1-1 × 7 days (After food)' in url and 'HbA1c' in url, url[:400]
+        wa.value.close()
         dp.wait_for_timeout(300)
         expect(dp.get_by_text('From your past', exact=False)).to_have_count(0)   # demo-only AI text never shows for a real clinic
         expect(dp.get_by_text('BDS, MDS')).to_have_count(0)                      # no made-up degrees on the prescription
@@ -272,16 +293,26 @@ with sync_playwright() as p:
         expect(co).to_contain_text('₹800')
         co.get_by_role('button', name='Mark ₹800 paid').click()
         dp.wait_for_timeout(2500)
+        fav = call(dp, 'GET', 'me')['body']['clinic']['data'].get('favs', {})
+        assert any(m['name'] == 'Metronidazole 400 mg' and m.get('note') == 'After food' for m in fav.get('meds', [])) and 'HbA1c' in fav.get('tests', []), fav
         dp.reload(); expect(dp.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
         r = call(dp, 'GET', 'data')['body']
         assert len(r['patient']) == 1 and len(r['session']) == 1, (len(r['patient']), len(r['session']))
         sess = r['session'][0]; assert sess.get('dx') == 'Dental caries' and 'Toothache' in sess.get('complaints', []), sess
+        assert sess.get('investigations') == ['OPG', 'HbA1c'] and any(m['name'] == 'Metronidazole 400 mg' and m['days'] == 7 for m in sess['meds']), sess
         assert any(i.get('total') == 800 for i in r['invoice']), r['invoice']
         dp.goto(BASE + '/#patients'); dp.get_by_text('Kavya Iyer').first.click()
         expect(dp.get_by_text('Last visit', exact=False)).to_be_visible(timeout=10000)
         expect(dp.get_by_text('Dental caries').first).to_be_visible()
         dp.get_by_role('button', name='Visits').click()
         expect(dp.get_by_text('Visit 1')).to_be_visible()
+        expect(dp.get_by_text('Investigations: OPG, HbA1c')).to_be_visible()
+        # next visit: the typed medicine is now a one-tap favourite
+        dp.get_by_role('button', name='Start visit now').click()
+        expect(dp.get_by_role('button', name='Metronidazole 400 mg')).to_be_visible(timeout=10000)
+        expect(dp.get_by_role('button', name='HbA1c', exact=True)).to_be_visible()
+        dp.screenshot(path='tests/shots/type-dental-rx.png', full_page=True)
+        dp.goto(BASE + '/#patients')
         dp.screenshot(path='tests/shots/type-dental-patient.png')
 
     @step('Clinic types: only the admin can switch a clinic to another type')
