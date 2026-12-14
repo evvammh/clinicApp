@@ -3,8 +3,10 @@ import { CLINIC_TYPES, PATIENTS, type ClinicTypeKey, type Patient } from './data
 /** For preview templates, swap the physio condition for one that fits the chosen speciality. */
 export function reasonFor(p: Patient, type: ClinicTypeKey) {
   if (type === 'physio') return p.condition
+  // Demo patients get a reason that fits the clinic type; real patients show what the clinic entered
+  const i = PATIENTS.findIndex((x) => x.id === p.id)
+  if (i < 0) return p.condition
   const ct = CLINIC_TYPES[type]
-  const i = Math.max(0, PATIENTS.findIndex((x) => x.id === p.id))
   return ct.reasons[i % ct.reasons.length]
 }
 

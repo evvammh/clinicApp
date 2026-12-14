@@ -45,6 +45,7 @@ export function Settings() {
               <Field label="City"><Input value={clinic.city} onChange={(e) => setClinic({ city: e.target.value })} /></Field>
               <Field label="Phone"><Input value={clinic.phone} onChange={(e) => setClinic({ phone: e.target.value })} /></Field>
               <Field label="Registration number"><Input value={clinic.reg} onChange={(e) => setClinic({ reg: e.target.value })} /></Field>
+              <Field label="Qualifications" hint={`Printed on ${clinic.type === 'physio' ? 'exercise sheets' : 'prescriptions'}, e.g. ${CLINIC_TYPES[clinic.type].quals}.`}><Input value={clinic.quals ?? ''} onChange={(e) => setClinic({ quals: e.target.value })} /></Field>
               <Field label="Address" hint="Printed on exercise sheets and bills."><Input value={clinic.address ?? ''} onChange={(e) => setClinic({ address: e.target.value })} /></Field>
               <Field label="Doctors and hospitals that refer to you" hint="Separate with commas. Offered when adding a patient."><Input value={(clinic.referrers ?? []).join(', ')} onChange={(e) => setClinic({ referrers: e.target.value.split(',').map((x) => x.trimStart()).filter((x, i, arr) => x || i === arr.length - 1) })} /></Field>
               <div className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-2">Exercise sheet language</span>
@@ -56,24 +57,32 @@ export function Settings() {
           {real && <SubscriptionSettings />}
 
           <Card><div id="set-type" className="scroll-mt-24" />
-            <CardTitle sub="Changes the screens, words, colours and suggestions">Clinic type</CardTitle>
+            <CardTitle sub={real ? 'Set up for your clinic by the Sahaj team' : 'Changes the screens, words, colours and suggestions'}>Clinic type</CardTitle>
+            {real ? (
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-[16px] border-2" style={{ borderColor: `rgb(${ct.accent})` }}>
+                <span className="w-10 h-10 rounded-[16px] flex items-center justify-center" style={{ background: `rgb(${ct.accent} / .1)`, color: `rgb(${ct.accent})` }}><TypeIcon type={clinic.type} size={20} /></span>
+                <span className="flex-1 min-w-[180px]"><span className="block text-[14px] font-semibold">{ct.label}</span><span className="block text-[12px] text-ink-3">{ct.blurb}</span></span>
+                <span className="text-[12.5px] text-ink-3">To change it, contact the Sahaj team.</span>
+              </div>
+            ) : (
             <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
               {TYPE_ORDER.map((k) => {
                 const t = CLINIC_TYPES[k]; const on = clinic.type === k
                 return (
-                  <button key={k} type="button" aria-pressed={on} disabled={real && k !== 'physio'} onClick={() => { setType(k); toast(`Switched to ${t.label}`) }}
+                  <button key={k} type="button" aria-pressed={on} onClick={() => { setType(k); toast(`Switched to ${t.label}`) }}
                     className={clsx('flex items-center gap-3 p-3 rounded-[16px] border-2 text-left', on ? '' : 'border-line hover:border-line-2')} style={on ? { borderColor: `rgb(${t.accent})` } : undefined}>
                     <span className="w-10 h-10 rounded-[16px] flex items-center justify-center" style={{ background: `rgb(${t.accent} / .1)`, color: `rgb(${t.accent})` }}><TypeIcon type={k} size={20} /></span>
-                    <span className="flex-1"><span className="block text-[14px] font-semibold">{t.label}</span><span className="block text-[12px] text-ink-3">{t.ready ? 'Fully built' : real ? 'Coming soon' : 'Preview'}</span></span>
+                    <span className="flex-1"><span className="block text-[14px] font-semibold">{t.label}</span><span className="block text-[12px] text-ink-3">{t.ready ? 'Fully built' : 'Preview'}</span></span>
                     {on && <Check size={18} style={{ color: `rgb(${t.accent})` }} />}
                   </button>
                 )
               })}
             </div>
+            )}
           </Card>
 
           <Card><div id="set-packages" className="scroll-mt-24" />
-            <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(ct.fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: uidLite(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>
+            <CardTitle sub={clinic.type === 'physio' ? 'Prepaid bundles patients can buy' : `Consultation fee ${rupees(fee)}`} right={clinic.type === 'physio' && <Button size="sm" onClick={() => setPkgs([...pkgs, { id: uidLite(), name: 'New package', sessions: 8, price: 4000, validityDays: 30 }])}><Plus size={15} />Add</Button>}>Packages and fees</CardTitle>
             <div className="grid sm:grid-cols-2 gap-4 mb-4">
               <Field label={clinic.type === 'physio' ? 'Single session fee (₹)' : 'Consultation fee (₹)'} hint="Charged when a patient has no package."><Input value={fee} onChange={(e) => setFee(Number(e.target.value.replace(/\D/g, '')) || 0)} inputMode="numeric" /></Field>
             </div>

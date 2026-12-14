@@ -41,7 +41,7 @@ export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app' | 'admin'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
-interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
+interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
   plan: PlanSummary | null
@@ -292,7 +292,7 @@ export const useApp = create<State>((set, get) => ({
     const ct = CLINIC_TYPES[t]
     const clinic = { ...get().clinic, type: t, name: ct.clinicName, doctor: ct.doctor }
     applyTheme(t)
-    set({ clinic, draft: null })
+    set({ clinic, draft: null, fee: ct.fee })
     writeStored(clinic)
   },
   toggleAi: () => set({ ai: !get().ai }),
@@ -356,7 +356,6 @@ export const useApp = create<State>((set, get) => ({
     const s = get()
     const d = s.draft
     if (!d) return
-    const ct = CLINIC_TYPES[s.clinic.type]
     const p = s.patients.find((x) => x.id === d.patientId)!
     const physio = s.clinic.type === 'physio'
     let pkg = p.pkg
@@ -372,15 +371,16 @@ export const useApp = create<State>((set, get) => ({
         items.push({ label: `Session ${pkg.used} of ${pkg.total} (package)`, amount: 0 })
       } else items.push({ label: 'Physiotherapy session', amount: s.fee })
       d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => items.push({ label: m, amount: EXTRA_CHARGES[m] }))
-    } else items.push({ label: 'Consultation', amount: ct.fee })
+    } else items.push({ label: 'Consultation', amount: s.fee })
     const total = items.reduce((a, b) => a + b.amount, 0)
     const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
-      modalities: d.modalities, exercises: d.exercises, note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
+      modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
+      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, advice: d.advice }),
     }
     set({
-      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: physio ? [...x.sessions, rec] : x.sessions, current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
+      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region } : x)),
       appointments: s.appointments.map((a) => (a.id === d.apptId ? { ...a, status: 'done' } : a)),
       invoices: [inv, ...s.invoices],
       draft: null, checkoutOpen: false,
@@ -420,18 +420,20 @@ async function enterApp(me: Me) {
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
   if (me.user.superadmin) { set({ mode: 'admin', user: me.user }); return }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean }>
   const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
   const a = assemble(data)
-  applyTheme('physio')
+  // The clinic type is set by the Sahaj admin; anything unknown falls back to physiotherapy
+  const type: ClinicTypeKey = me.clinic && me.clinic.type in CLINIC_TYPES ? (me.clinic.type as ClinicTypeKey) : 'physio'
+  applyTheme(type)
   set({
     user: me.user,
-    clinic: { type: 'physio', onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
+    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,
     packages: d.packages?.length ? d.packages : PACKAGES,
-    fee: d.fee ?? CLINIC_TYPES.physio.fee,
+    fee: d.fee ?? CLINIC_TYPES[type].fee,
     patients: a.patients, appointments: a.appointments, invoices: a.invoices,
     whatsapp: !!me.whatsapp,
     plan: me.plan ?? null,
@@ -443,7 +445,8 @@ async function enterApp(me: Me) {
   set({ mode: 'app', view: v && v !== 'onboarding' && v !== 'session' ? v : 'today' })
   // First sign-in to an empty clinic: add sample patients. This runs after saving is switched on,
   // so they are stored like real records, and they can be removed in one tap.
-  if (me.user.role === 'owner' && !d.seeded && data.patient.length === 0 && data.appointment.length === 0) {
+  // Sample patients are physiotherapy cases, so only physio clinics get them.
+  if (type === 'physio' && me.user.role === 'owner' && !d.seeded && data.patient.length === 0 && data.appointment.length === 0) {
     const s = useApp.getState()
     const sample = buildSample(s.clinic.doctor, s.clinic.referrers?.[0])
     set({ ...sample, patientId: sample.patients[0].id, clinic: { ...s.clinic, seeded: true } })

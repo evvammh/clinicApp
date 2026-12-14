@@ -6,7 +6,9 @@ import { useApp } from '../lib/store'
 import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Modal, Segmented, Select } from './ui'
 
 interface Member { id: string; email: string; name: string; role: 'owner' | 'physio' | 'desk'; active: number; mustChange: number; lastLogin: string | null }
-const ROLE: Record<string, string> = { owner: 'Owner', physio: 'Physiotherapist', desk: 'Front desk' }
+/** 'physio' is the clinical role: a physiotherapist in a physio clinic, a doctor elsewhere. */
+const clinicalName = () => (useApp.getState().clinic.type === 'physio' ? 'Physiotherapist' : 'Doctor')
+const roleName = (r: string) => ({ owner: 'Owner', physio: clinicalName(), desk: 'Front desk' } as Record<string, string>)[r] ?? r
 const CAN: Record<string, string> = {
   physio: 'Patients, sessions, exercise plans, bookings and bills.',
   desk: 'Registering patients, bookings, reminders, bills and files. No session notes, settings or reports.',
@@ -50,9 +52,9 @@ export function TeamSettings() {
                   <div className="text-[12.5px] text-ink-3">{m.email}</div>
                 </div>
                 {!m.active ? <Badge>Switched off</Badge> : m.mustChange ? <Badge tone="warn">Not signed in yet</Badge> : <Badge tone="good">Active</Badge>}
-                {me || m.role === 'owner' ? <Badge tone="accent">{ROLE[m.role]}</Badge> : (
+                {me || m.role === 'owner' ? <Badge tone="accent">{roleName(m.role)}</Badge> : (
                   <Select aria-label={`Role for ${m.name}`} value={m.role} onChange={(e) => void patch(m, { role: e.target.value }, 'Role changed')} className="!h-9 !text-[13px] !rounded-[11px]">
-                    <option value="physio">Physiotherapist</option><option value="desk">Front desk</option>
+                    <option value="physio">{clinicalName()}</option><option value="desk">Front desk</option>
                   </Select>
                 )}
                 {!me && m.role !== 'owner' && (
@@ -102,7 +104,7 @@ function AddStaff({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
         <Field label="Email (used to sign in)"><Input type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <div className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-semibold text-ink-2">Role</span>
-          <Segmented size="md" value={role} onChange={setRole} options={[{ value: 'desk', label: 'Front desk' }, { value: 'physio', label: 'Physiotherapist' }]} />
+          <Segmented size="md" value={role} onChange={setRole} options={[{ value: 'desk', label: 'Front desk' }, { value: 'physio', label: clinicalName() }]} />
           <span className="text-[12.5px] text-ink-3">{CAN[role]}</span>
         </div>
         {err && <p role="alert" className="text-[13.5px] text-bad-ink bg-bad-bg rounded-[12px] px-3.5 py-2.5">{err}</p>}
@@ -128,7 +130,7 @@ export function AccountSettings() {
   return (
     <Card>
       <div id="set-account" className="scroll-mt-24" />
-      <CardTitle sub={`${user.email} · ${ROLE[user.role] ?? user.role}`} right={<Button size="sm" variant="ghost" onClick={() => void signOut()}><Power size={15} />Sign out</Button>}>Your account</CardTitle>
+      <CardTitle sub={`${user.email} · ${roleName(user.role)}`} right={<Button size="sm" variant="ghost" onClick={() => void signOut()}><Power size={15} />Sign out</Button>}>Your account</CardTitle>
       <form className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-end" onSubmit={save}>
         <input type="email" autoComplete="username" value={user.email} readOnly hidden />
         <Field label="Current password"><Input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>

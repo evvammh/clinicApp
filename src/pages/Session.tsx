@@ -234,7 +234,7 @@ function PhysioSession() {
             ) : (
               <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Preview of the printed sheet">
                 <div className="flex justify-between gap-3 pb-3 border-b-2 border-[rgb(var(--accent))]">
-                  <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{CLINIC_TYPES.physio.quals} · Reg. {s.clinic.reg}</div></div>
+                  <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : CLINIC_TYPES.physio.quals, s.clinic.reg)}</div></div>
                   <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}{s.clinic.phone ? <><br />{s.clinic.phone}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 </div>
                 <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex} · {hi ? reg.hi : d.region}</div>
@@ -291,7 +291,7 @@ function Checkout() {
     else if (k) lines.push({ label: `Session 1 of ${k.sessions}`, amount: 0, note: 'From new package' })
     else lines.push({ label: 'Physiotherapy session', amount: s.fee })
     d.modalities.filter((m) => EXTRA_CHARGES[m]).forEach((m) => lines.push({ label: m, amount: EXTRA_CHARGES[m] }))
-  } else lines.push({ label: 'Consultation', amount: ct.fee })
+  } else lines.push({ label: 'Consultation', amount: s.fee })
   const total = lines.reduce((a, b) => a + b.amount, 0)
 
   return (
@@ -310,7 +310,7 @@ function Checkout() {
                     className={clsx('flex items-center gap-3 p-3.5 rounded-[16px] border text-left transition-colors', on ? 'border-accent bg-accent/[.06]' : 'border-line-2 hover:border-ink-4')}>
                     <span className={clsx('w-5 h-5 rounded-full border-2 flex items-center justify-center', on ? 'border-accent' : 'border-line-2')}>{on && <span className="w-2.5 h-2.5 rounded-full bg-accent" />}</span>
                     <span className="flex-1 text-[14px] font-medium">{k ? k.name : 'Pay for this session only'}</span>
-                    <span className="num text-[14px] font-semibold">{k ? rupees(k.price) : rupees(physio ? s.fee : ct.fee)}</span>
+                    <span className="num text-[14px] font-semibold">{k ? rupees(k.price) : rupees(s.fee)}</span>
                   </button>
                 )
               })}
@@ -348,7 +348,8 @@ function ConsultSession() {
   const hi = s.lang === 'hi'
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
   const sug = ct.meds.find((m) => ct.aiSuggest.includes(m.name.split(' ')[0]))
-  const showSug = s.ai && s.aiPlugins.progression && d.dx === ct.dx[0] && sug && !d.meds.some((m) => m.name === sug.name)
+  // The suggestion text is written for the demo; it is not drawn from real past visits, so real clinics don't see it
+  const showSug = s.mode === 'demo' && s.ai && s.aiPlugins.progression && d.dx === ct.dx[0] && sug && !d.meds.some((m) => m.name === sug.name)
   const setMed = (name: string, patch: Partial<{ pattern: string; days: number }>) => s.updateDraft({ meds: d.meds.map((m) => (m.name === name ? { ...m, ...patch } : m)) })
 
   return (
@@ -399,7 +400,7 @@ function ConsultSession() {
             <Segmented value={s.lang} onChange={s.setLang} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी' }]} /></div>
           <article className="bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3">
             <div className="flex justify-between gap-3 border-b-2 border-accent pb-3">
-              <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-ink-3">{ct.quals} · Reg. {s.clinic.reg}</div></div>
+              <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-ink-3">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div>
               <div className="text-right text-[11.5px] text-ink-3">{s.clinic.name}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
@@ -421,3 +422,8 @@ function ConsultSession() {
   )
 }
 
+
+/** Qualifications and registration for printouts; only what the clinic has entered. */
+function credentials(quals?: string, reg?: string) {
+  return [quals?.trim(), reg?.trim() ? `Reg. ${reg.trim()}` : ''].filter(Boolean).join(' · ')
+}

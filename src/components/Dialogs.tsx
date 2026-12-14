@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { CalendarPlus, CornerDownLeft, Dumbbell, LayoutGrid, Search, Settings, UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { EXERCISES, REGIONS, TODAY, addDays, iso, today, type Region } from '../lib/data'
+import { CLINIC_TYPES } from '../lib/data'
 import { useApp } from '../lib/store'
 import { Avatar, Button, Chip, Field, Input, Modal, Segmented, Select } from './ui'
 
@@ -160,11 +161,13 @@ export function NewPatientDialog() {
   const [consent, setConsent] = useState(false)
   const [ref, setRef] = useState('')
   const referrers = useApp((s) => s.clinic.referrers ?? [])
+  const ctype = useApp((s) => s.clinic.type)
+  const physio = ctype === 'physio'
   useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition(''); setConsent(false); setRef('') } }, [newPatientOpen])
   const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10 && consent
   return (
     <Modal open={newPatientOpen} onClose={() => setNewPatient(false)} title="New patient"
-      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition || `${region} pain`, consentAt: new Date().toISOString(), referredBy: ref.trim() || undefined }); go('patient', id) }}>Add patient</Button></>}>
+      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition.trim() || (physio ? `${region} pain` : 'Consultation'), consentAt: new Date().toISOString(), referredBy: ref.trim() || undefined }); go('patient', id) }}>Add patient</Button></>}>
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
         <Field label="Mobile number" hint="We'll look up their ABHA from this number when ABDM is connected.">
           <Input inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -175,10 +178,10 @@ export function NewPatientDialog() {
           <div className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-2">Sex</span>
             <Segmented size="md" value={sex} onChange={setSex} options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} /></div>
         </div>
-        <Field label="Main problem area">
+        {physio && <Field label="Main problem area">
           <Select value={region} onChange={(e) => setRegion(e.target.value as Region)}>{Object.keys(REGIONS).map((r) => <option key={r}>{r}</option>)}</Select>
-        </Field>
-        <Field label="Condition (optional)"><Input value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="e.g. Knee pain after a fall" /></Field>
+        </Field>}
+        <Field label={physio ? 'Condition (optional)' : 'Reason for visit (optional)'}><Input value={condition} onChange={(e) => setCondition(e.target.value)} placeholder={physio ? 'e.g. Knee pain after a fall' : `e.g. ${CLINIC_TYPES[ctype].reasons[0]}`} /></Field>
         <div className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-semibold text-ink-2">Referred by (optional)</span>
           {referrers.length > 0 && <div className="flex flex-wrap gap-1.5">{referrers.map((r) => <Chip key={r} on={ref === r} onClick={() => setRef(ref === r ? '' : r)}>{r}</Chip>)}</div>}

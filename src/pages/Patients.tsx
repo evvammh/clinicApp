@@ -7,7 +7,7 @@ import { SampleBanner } from '../components/SampleBanner'
 import { openWhatsApp } from '../lib/util'
 import { ExerciseFigure } from '../components/Figure'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
-import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient } from '../lib/data'
+import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord } from '../lib/data'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -160,7 +160,7 @@ export function PatientProfile() {
             ) : (
               physio
                 ? <Card><CardTitle sub="Session notes and progress charts are visible to physiotherapists">Overview</CardTitle><p className="text-[14px] text-ink-2">{p.condition}{p.pkg ? ` · ${p.pkg.total - p.pkg.used} prepaid sessions left` : ''}</p></Card>
-                : <Card><CardTitle>Overview</CardTitle><p className="text-[14px] text-ink-2">The {ct.label.toLowerCase()} overview (history, allergies, past prescriptions) is part of the template preview.</p></Card>
+                : <ConsultOverview p={p} visitWord={ct.visitWord} />
             )}
             {showClinical && (
               <Card>
@@ -202,11 +202,16 @@ export function PatientProfile() {
         <Card pad={false}>
           {p.sessions.length === 0 ? <Empty icon={<FileText size={22} />} title={`No ${ct.visitWord}s yet`} /> : (
             <ol className="divide-y divide-line">
-              {[...p.sessions].reverse().map((s) => (
+              {[...p.sessions].reverse().map((s) => physio ? (
                 <li key={s.id} className="p-5 flex flex-wrap gap-4">
                   <div className="w-[120px]"><div className="font-semibold">Session {s.no}</div><div className="text-[12.5px] text-ink-3">{fmtDate(s.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div></div>
                   <div className="flex gap-2 w-[180px] flex-wrap"><Badge tone={s.pain <= 3 ? 'good' : s.pain <= 6 ? 'warn' : 'bad'}>Pain {s.pain}</Badge><Badge tone="accent">{s.rom}°</Badge></div>
                   <div className="flex-1 min-w-[220px] text-[13.5px]"><div>{s.note}</div><div className="text-ink-3 text-[12.5px] mt-1">{s.modalities.join(', ')} · {s.exercises.length} exercises · {s.by}</div></div>
+                </li>
+              ) : (
+                <li key={s.id} className="p-5 flex flex-wrap gap-4">
+                  <div className="w-[120px]"><div className="font-semibold capitalize">{ct.visitWord} {s.no}</div><div className="text-[12.5px] text-ink-3">{fmtDate(s.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div></div>
+                  <VisitBody s={s} />
                 </li>
               ))}
             </ol>
@@ -246,4 +251,34 @@ function Kpi({ label, value, delta, good }: { label: string; value: string; delt
 function goalDeg(goal: string) {
   const m = goal.match(/(\d+)°/)
   return m ? Number(m[1]) : undefined
+}
+
+/** One visit in a non-physio clinic: complaints, diagnosis, medicines and advice. */
+function VisitBody({ s }: { s: SessionRecord }) {
+  return (
+    <div className="flex-1 min-w-[220px] text-[13.5px] flex flex-col gap-1.5">
+      {s.dx ? <div className="font-semibold">{s.dx}</div> : null}
+      {s.complaints?.length ? <div className="text-ink-2">Complaints: {s.complaints.join(', ')}</div> : null}
+      {s.meds?.length ? <ul className="flex flex-col gap-0.5">{s.meds.map((m) => <li key={m.name} className="text-ink-2">℞ {m.name} · {m.pattern} · {m.days} days</li>)}</ul> : null}
+      {s.advice?.length ? <div className="text-ink-3 text-[12.5px]">Advice: {s.advice.join('; ')}</div> : null}
+      {!s.dx && !s.complaints?.length && !s.meds?.length ? <div>{s.note}</div> : null}
+      <div className="text-ink-3 text-[12.5px]">{s.by}</div>
+    </div>
+  )
+}
+
+function ConsultOverview({ p, visitWord }: { p: Patient; visitWord: string }) {
+  const last = p.sessions[p.sessions.length - 1]
+  return (
+    <Card>
+      <CardTitle sub={p.sessions.length ? `${p.sessions.length} ${visitWord}${p.sessions.length === 1 ? '' : 's'} so far` : `No ${visitWord}s yet`}>Overview</CardTitle>
+      <p className="text-[14px] text-ink-2">{p.condition}</p>
+      {last && (
+        <div className="mt-4 rounded-[16px] border border-line p-4">
+          <div className="text-[12.5px] font-semibold text-ink-2 mb-2">Last {visitWord} · {fmtDate(last.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+          <VisitBody s={last} />
+        </div>
+      )}
+    </Card>
+  )
 }

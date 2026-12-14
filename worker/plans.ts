@@ -13,6 +13,8 @@ import { json, readJson, type Env, type Session } from './util'
 export const GRACE_DAYS = 7
 const METHODS = new Set(['cash', 'upi', 'bank', 'cheque', 'other'])
 const KINDS = new Set(['payment', 'extension', 'adjust'])
+/** Must match ClinicTypeKey in src/lib/data.ts. Only the admin can set or change a clinic's type. */
+export const CLINIC_TYPES = new Set(['physio', 'general', 'dental', 'paeds', 'derm', 'eye'])
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export type PlanStateName = 'active' | 'grace' | 'readonly' | 'none'
@@ -104,6 +106,16 @@ export async function adminRoute(req: Request, env: Env, s: Session, p: string, 
   const cm = p.match(/^\/api\/admin\/clinics\/(c_[A-Za-z0-9-]{1,40})(\/entries)?$/)
   if (cm && !cm[2] && m === 'GET') return clinicDetail(env, cm[1])
   if (cm && cm[2] && m === 'POST') return addEntry(req, env, s, cm[1])
+  const tm = p.match(/^\/api\/admin\/clinics\/(c_[A-Za-z0-9-]{1,40})\/type$/)
+  if (tm && m === 'PUT') {
+    const b = await readJson(req)
+    const type = String(b?.type ?? '')
+    if (!CLINIC_TYPES.has(type)) return json({ error: 'Unknown clinic type.' }, 400)
+    const r = await env.DB.prepare(`UPDATE clinics SET type = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.clinic_id = clinics.id AND u.superadmin = 1)`).bind(type, tm[1]).run()
+    if (!r.meta.changes) return json({ error: 'Not found.' }, 404)
+    await adminAudit(env, s, tm[1], 'admin_clinic_type', 'clinic', type)
+    return json({ ok: true, type })
+  }
   const vm = p.match(/^\/api\/admin\/entries\/(e_[A-Za-z0-9-]{1,40})\/void$/)
   if (vm && m === 'POST') {
     const b = await readJson(req)
@@ -132,7 +144,7 @@ export async function adminRoute(req: Request, env: Env, s: Session, p: string, 
 async function overview(env: Env) {
   const today = istDate()
   const [clinics, owners, entries, activity] = await env.DB.batch([
-    env.DB.prepare(`SELECT c.id, c.name, c.data, c.created_at AS createdAt FROM clinics c WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.clinic_id = c.id AND u.superadmin = 1) ORDER BY c.created_at`),
+    env.DB.prepare(`SELECT c.id, c.name, c.type, c.data, c.created_at AS createdAt FROM clinics c WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.clinic_id = c.id AND u.superadmin = 1) ORDER BY c.created_at`),
     env.DB.prepare(`SELECT clinic_id, id, email, name, must_change AS mustChange, last_login_at AS lastLogin FROM users WHERE role = 'owner' AND superadmin = 0`),
     env.DB.prepare(`SELECT clinic_id, kind, period_to, amount_paise, paid_on, rowid AS rid FROM plan_entries WHERE voided = 0 ORDER BY rowid`),
     env.DB.prepare(`SELECT clinic_id, MAX(at) AS last FROM audit_log GROUP BY clinic_id`),
@@ -148,13 +160,13 @@ async function overview(env: Env) {
   }
   const list = (clinics.results as any[]).map((c) => {
     const d = JSON.parse(c.data ?? '{}')
-    return { id: c.id, name: c.name, doctor: d.doctor ?? '', city: d.city ?? '', createdAt: c.createdAt, owner: owner.get(c.id) ?? null, lastActive: last.get(c.id) ?? null, paid: (paid.get(c.id) ?? 0) / 100, plan: summarise(latest.get(c.id) ?? null, today) }
+    return { id: c.id, name: c.name, type: c.type, doctor: d.doctor ?? '', city: d.city ?? '', createdAt: c.createdAt, owner: owner.get(c.id) ?? null, lastActive: last.get(c.id) ?? null, paid: (paid.get(c.id) ?? 0) / 100, plan: summarise(latest.get(c.id) ?? null, today) }
   })
   return json({ today, collectedThisMonth: monthPaise / 100, clinics: list })
 }
 
 async function clinicDetail(env: Env, id: string) {
-  const c = await env.DB.prepare('SELECT id, name, data, created_at AS createdAt FROM clinics WHERE id = ?').bind(id).first<{ id: string; name: string; data: string; createdAt: string }>()
+  const c = await env.DB.prepare('SELECT id, name, type, data, created_at AS createdAt FROM clinics WHERE id = ?').bind(id).first<{ id: string; name: string; type: string; data: string; createdAt: string }>()
   if (!c) return json({ error: 'Not found.' }, 404)
   const [users, entries, counts] = await env.DB.batch([
     env.DB.prepare('SELECT id, email, name, role, active, must_change AS mustChange, last_login_at AS lastLogin FROM users WHERE clinic_id = ? ORDER BY created_at').bind(id),
@@ -164,7 +176,7 @@ async function clinicDetail(env: Env, id: string) {
   const rows = entries.results as unknown as EntryRow[]
   const live = rows.find((e) => !e.voided) ?? null
   return json({
-    clinic: { id: c.id, name: c.name, createdAt: c.createdAt, ...pick(JSON.parse(c.data ?? '{}')) },
+    clinic: { id: c.id, name: c.name, type: c.type, createdAt: c.createdAt, ...pick(JSON.parse(c.data ?? '{}')) },
     users: users.results, entries: rows.map(adminEntry), plan: summarise(live),
     usage: Object.fromEntries((counts.results as any[]).map((r) => [r.kind, r.own ?? 0])),
   })
@@ -234,6 +246,8 @@ async function createClinic(req: Request, env: Env, s: Session) {
   const doctor = clean(b?.doctor, 80)
   const email = clean(b?.email, 200).toLowerCase()
   const trialDays = Math.round(Number(b?.trialDays ?? 30))
+  const type = String(b?.type ?? 'physio')
+  if (!CLINIC_TYPES.has(type)) return json({ error: 'Unknown clinic type.' }, 400)
   if (!clinicName || !doctor) return json({ error: 'Enter the clinic name and the doctor\'s name.' }, 400)
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'Enter a valid email for their login.' }, 400)
   if (!(trialDays >= 0 && trialDays <= 365)) return json({ error: 'Trial length must be 0 to 365 days.' }, 400)
@@ -246,7 +260,7 @@ async function createClinic(req: Request, env: Env, s: Session) {
   const temp = tempPassword()
   const today = istDate()
   const stmts = [
-    env.DB.prepare(`INSERT INTO clinics (id, name, type, data) VALUES (?, ?, 'physio', ?)`).bind(clinicId, clinicName, JSON.stringify(data)),
+    env.DB.prepare(`INSERT INTO clinics (id, name, type, data) VALUES (?, ?, ?, ?)`).bind(clinicId, clinicName, type, JSON.stringify(data)),
     env.DB.prepare(`INSERT INTO users (id, clinic_id, email, name, role, password_hash, must_change) VALUES (?, ?, ?, ?, 'owner', ?, 1)`).bind(userId, clinicId, email, 'Dr. ' + name, await hashPassword(temp)),
   ]
   if (trialDays > 0) stmts.push(env.DB.prepare(`INSERT INTO plan_entries (id, clinic_id, kind, period_from, period_to, note, created_by) VALUES (?, ?, 'trial', ?, ?, ?, ?)`).bind('e_' + crypto.randomUUID().slice(0, 12), clinicId, today, addDays(today, trialDays - 1), `${trialDays}-day free trial`, s.userId))

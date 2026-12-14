@@ -214,6 +214,93 @@ with sync_playwright() as p:
             r = call(admin, 'POST', f'admin/clinics/{cid}/entries', body); assert r['status'] == 400, (why, r)
         r = call(admin, 'POST', 'admin/clinics', {'clinicName': 'X', 'doctor': 'Y', 'email': 'plan@test.dev'}); assert r['status'] == 409, r
 
+    @step('Clinic types: admin creates a dental clinic; it runs a full visit and bill')
+    def _():
+        admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        admin.get_by_role('button', name='New clinic').click()
+        dlg = admin.get_by_role('dialog', name='New clinic')
+        dlg.get_by_label('Clinic name').fill('Smile Dental')
+        dlg.get_by_label('Clinic type').select_option('dental')
+        expect(dlg).to_contain_text('Early version')
+        dlg.get_by_label("Doctor's name").fill('Dr. Rahul Desai')
+        dlg.get_by_label('Login email').fill('dental@test.dev')
+        dlg.get_by_role('button', name='Create clinic and login').click()
+        done = admin.get_by_role('dialog', name='Clinic created')
+        st['dtemp'] = done.locator('.font-mono').inner_text().strip()
+        done.get_by_role('button', name='Done').click()
+        expect(admin.get_by_role('button', name=re.compile('Smile Dental'))).to_contain_text('Dental')
+        expect(admin.get_by_role('button', name=re.compile('Smile Dental'))).to_contain_text('Dr. Rahul Desai')
+
+        dctx = b.new_context(viewport={'width': 1280, 'height': 900}); st['dctx'] = dctx
+        dp = dctx.new_page(); st['dp'] = dp
+        dp.on('pageerror', lambda e: errors.append('dental: ' + str(e)))
+        sign_in(dp, 'dental@test.dev', st['dtemp'], 'dental-pass-2026')
+        expect(dp.get_by_role('heading', level=1)).to_contain_text('Dr. Rahul', timeout=15000)
+        dp.wait_for_timeout(1500)
+        r = call(dp, 'GET', 'data'); assert r['status'] == 200 and len(r['body']['patient']) == 0, 'physio sample patients were added to a dental clinic'
+        # owner cannot change the type, either in Settings or through the API
+        dp.goto(BASE + '/#settings')
+        card = dp.locator('#set-type').locator('..')
+        expect(card).to_contain_text('Dental'); expect(card).to_contain_text('contact the Sahaj team')
+        expect(card.get_by_role('button', name=re.compile('Physiotherapy'))).to_have_count(0)
+        cid = next(c['id'] for c in call(admin, 'GET', 'admin/overview')['body']['clinics'] if c['name'] == 'Smile Dental'); st['dcid'] = cid
+        assert call(dp, 'PUT', f'admin/clinics/{cid}/type', {'type': 'physio'})['status'] == 404
+        call(dp, 'PUT', 'clinic', {'name': 'Smile Dental', 'type': 'physio', 'data': {'doctor': 'Dr. Rahul Desai'}})
+        assert call(dp, 'GET', 'me')['body']['clinic']['type'] == 'dental'
+        # patient form for a non-physio clinic, then a full visit
+        dp.goto(BASE + '/#patients')
+        dp.get_by_role('button', name='New patient').first.click()
+        nd = dp.get_by_role('dialog', name='New patient')
+        expect(nd.get_by_label('Main problem area')).to_have_count(0)
+        nd.get_by_label('Mobile number').press_sequentially('9812345678')
+        nd.get_by_label('Full name').press_sequentially('Kavya Iyer')
+        nd.get_by_label('Reason for visit (optional)').press_sequentially('Toothache, lower left')
+        nd.get_by_role('checkbox').check()
+        nd.get_by_role('button', name='Add patient').click()
+        expect(dp.get_by_text('Toothache, lower left').first).to_be_visible()
+        dp.get_by_role('button', name='Start visit now').click()
+        expect(dp.get_by_text('Complaints').first).to_be_visible(timeout=10000)
+        dp.get_by_role('button', name='Toothache', exact=True).click()
+        dp.get_by_role('button', name='Dental caries', exact=True).click()
+        dp.wait_for_timeout(300)
+        expect(dp.get_by_text('From your past', exact=False)).to_have_count(0)   # demo-only AI text never shows for a real clinic
+        expect(dp.get_by_text('BDS, MDS')).to_have_count(0)                      # no made-up degrees on the prescription
+        expect(dp.get_by_text('Owner · Physio')).to_have_count(0)
+        dp.screenshot(path='tests/shots/type-dental-visit.png')
+        dp.get_by_role('button', name='Finish visit and bill').click()
+        co = dp.get_by_role('dialog', name=re.compile('^Finish visit'))
+        expect(co).to_contain_text('₹800')
+        co.get_by_role('button', name='Mark ₹800 paid').click()
+        dp.wait_for_timeout(2500)
+        dp.reload(); expect(dp.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
+        r = call(dp, 'GET', 'data')['body']
+        assert len(r['patient']) == 1 and len(r['session']) == 1, (len(r['patient']), len(r['session']))
+        sess = r['session'][0]; assert sess.get('dx') == 'Dental caries' and 'Toothache' in sess.get('complaints', []), sess
+        assert any(i.get('total') == 800 for i in r['invoice']), r['invoice']
+        dp.goto(BASE + '/#patients'); dp.get_by_text('Kavya Iyer').first.click()
+        expect(dp.get_by_text('Last visit', exact=False)).to_be_visible(timeout=10000)
+        expect(dp.get_by_text('Dental caries').first).to_be_visible()
+        dp.get_by_role('button', name='Visits').click()
+        expect(dp.get_by_text('Visit 1')).to_be_visible()
+        dp.screenshot(path='tests/shots/type-dental-patient.png')
+
+    @step('Clinic types: only the admin can switch a clinic to another type')
+    def _():
+        admin.get_by_role('button', name=re.compile('Smile Dental')).click()
+        cd = admin.get_by_role('dialog', name='Smile Dental')
+        cd.get_by_label('Clinic type').select_option('general')
+        expect(cd).to_contain_text('Patients and records stay')
+        cd.get_by_role('button', name='Change type').click()
+        expect(cd.get_by_role('button', name='Change type')).to_have_count(0)
+        cd.get_by_role('button', name='Close').first.click()
+        expect(admin.get_by_role('button', name=re.compile('Smile Dental'))).to_contain_text('General practice')
+        assert call(admin, 'PUT', f"admin/clinics/{st['dcid']}/type", {'type': 'astrology'})['status'] == 400
+        dp = st['dp']; dp.reload()
+        expect(dp.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
+        assert call(dp, 'GET', 'me')['body']['clinic']['type'] == 'general'
+        assert len(call(dp, 'GET', 'data')['body']['patient']) == 1
+        st['dctx'].close()
+
     @step('Admin console on a phone')
     def _():
         ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, storage_state=admin_ctx.storage_state()).new_page()

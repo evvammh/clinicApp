@@ -3,10 +3,11 @@
 import clsx from 'clsx'
 import { Ban, CalendarPlus, ChevronRight, Copy, Gift, IndianRupee, KeyRound, LogOut, Moon, Plus, Printer, Search, Settings2, Sun, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Logo } from '../components/Art'
+import { Logo, TypeIcon } from '../components/Art'
 import { UpiQr } from '../components/Plan'
 import { Aurora } from '../components/Shell'
-import { Avatar, Badge, Button, Card, Chip, Field, Input, Modal, Segmented } from '../components/ui'
+import { Badge, Button, Card, Chip, Field, Input, Modal, Segmented, Select } from '../components/ui'
+import { CLINIC_TYPES, TYPE_ORDER, type ClinicTypeKey } from '../lib/data'
 import { api } from '../lib/api'
 import {
   addDaysIso, ago, entryTitle, fmtDate, inr, methodLabel, METHODS, monthsEndIso, nextStart, planLine, printReceipt, stateLabel, STATE_TONE, todayIst, upiLink,
@@ -15,10 +16,10 @@ import {
 import { useApp } from '../lib/store'
 import { withDr } from '../lib/util'
 
-interface ClinicRow { id: string; name: string; doctor: string; city: string; createdAt: string; owner: { id: string; email: string; mustChange: number; lastLogin: string | null } | null; lastActive: string | null; paid: number; plan: PlanSummary }
+interface ClinicRow { id: string; name: string; type: ClinicTypeKey; doctor: string; city: string; createdAt: string; owner: { id: string; email: string; mustChange: number; lastLogin: string | null } | null; lastActive: string | null; paid: number; plan: PlanSummary }
 interface Overview { today: string; collectedThisMonth: number; clinics: ClinicRow[] }
 interface Detail {
-  clinic: { id: string; name: string; doctor: string; city: string; phone: string; address: string; createdAt: string }
+  clinic: { id: string; name: string; type: ClinicTypeKey; doctor: string; city: string; phone: string; address: string; createdAt: string }
   users: { id: string; email: string; name: string; role: string; active: number; mustChange: number; lastLogin: string | null }[]
   entries: PlanEntry[]; plan: PlanSummary; usage: Record<string, number>
 }
@@ -43,7 +44,7 @@ export function Admin() {
   const due = (c: ClinicRow) => c.plan.state === 'active' && (c.plan.daysLeft ?? 99) <= 7
   const ended = (c: ClinicRow) => c.plan.state === 'grace' || c.plan.state === 'readonly'
   const list = useMemo(() => (data?.clinics ?? []).filter((c) => {
-    const t = (c.name + ' ' + c.doctor + ' ' + c.city + ' ' + (c.owner?.email ?? '')).toLowerCase()
+    const t = (c.name + ' ' + c.doctor + ' ' + c.city + ' ' + (c.owner?.email ?? '') + ' ' + (CLINIC_TYPES[c.type]?.label ?? '')).toLowerCase()
     if (q && !t.includes(q.toLowerCase())) return false
     if (filter === 'trial') return c.plan.trial && c.plan.state === 'active'
     if (filter === 'paid') return !c.plan.trial && c.plan.state === 'active'
@@ -99,7 +100,7 @@ export function Admin() {
           <div className="flex flex-wrap items-center gap-3 p-4 border-b border-line">
             <label className="relative flex-1 min-w-[200px]"><span className="sr-only">Search clinics</span>
               <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clinic, doctor, city or email" className="w-full !pl-10 !h-11" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clinic, doctor, city, type or email" className="w-full !pl-10 !h-11" />
             </label>
             <Segmented value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'trial', label: 'Trial' }, { value: 'paid', label: 'Paid' }, { value: 'due', label: 'Due soon' }, { value: 'ended', label: 'Ended' }]} />
           </div>
@@ -110,10 +111,10 @@ export function Admin() {
               {list.map((c) => (
                 <li key={c.id}>
                   <button type="button" onClick={() => setOpen(c.id)} className="w-full text-left flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 hover:bg-ink/[.025]">
-                    <Avatar name={c.name} size={42} />
+                    <TypeBadge type={c.type} />
                     <div className="flex-1 min-w-[180px]">
                       <div className="text-[15px] font-semibold">{c.name}</div>
-                      <div className="text-[12.5px] text-ink-3">{withDr(c.doctor) || '—'}{c.city && ` · ${c.city}`}</div>
+                      <div className="text-[12.5px] text-ink-3">{withDr(c.doctor) || '—'}{c.city && ` · ${c.city}`} · {CLINIC_TYPES[c.type]?.label ?? c.type}</div>
                     </div>
                     <div className="min-w-[170px]">
                       <Badge tone={STATE_TONE[c.plan.state]}>{stateLabel(c.plan)}</Badge>
@@ -180,6 +181,8 @@ function ClinicDialog({ id, payee, onClose, onChanged }: { id: string; payee: Pa
             <Button onClick={() => setAct('adjust')}><CalendarPlus size={16} />Change end date</Button>
             {owner && <Button variant="ghost" onClick={() => void reset()}><KeyRound size={16} />New password for owner</Button>}
           </div>
+
+          <ClinicTypeControl key={d.clinic.type} id={id} type={d.clinic.type} onChanged={changed} />
 
           {temp && <TempPassword email={temp.email} temp={temp.temp} name={withDr(d.clinic.doctor)} clinic={d.clinic.name} />}
 
@@ -340,6 +343,34 @@ function VoidDialog({ entry, onClose, onDone }: { entry: PlanEntry; onClose: () 
   )
 }
 
+function TypeBadge({ type, size = 42 }: { type: ClinicTypeKey; size?: number }) {
+  const t = CLINIC_TYPES[type] ?? CLINIC_TYPES.physio
+  return <span className="rounded-[14px] flex items-center justify-center flex-none" style={{ width: size, height: size, background: `rgb(${t.accent} / .12)`, color: `rgb(${t.accent})` }} title={t.label}><TypeIcon type={type in CLINIC_TYPES ? type : 'physio'} size={size * 0.48} /></span>
+}
+
+/** Only the admin can change a clinic's type: it changes the visit screen, colours and words for everyone there. */
+function ClinicTypeControl({ id, type, onChanged }: { id: string; type: ClinicTypeKey; onChanged: () => void }) {
+  const toast = useApp((s) => s.toast)
+  const [v, setV] = useState<ClinicTypeKey>(type)
+  const [busy, setBusy] = useState(false)
+  const t = CLINIC_TYPES[v] ?? CLINIC_TYPES.physio
+  const save = async () => {
+    setBusy(true)
+    try { await api(`admin/clinics/${id}/type`, { method: 'PUT', body: { type: v } }); toast(`Clinic type changed to ${t.label}`); onChanged() } catch (e) { toast(errMsg(e), 'info') } finally { setBusy(false) }
+  }
+  return (
+    <div className="rounded-[18px] border border-line p-4 flex flex-wrap items-center gap-3">
+      <TypeBadge type={v} size={40} />
+      <div className="flex-1 min-w-[200px]">
+        <div className="text-[12.5px] font-semibold text-ink-2">Clinic type</div>
+        <div className="text-[12.5px] text-ink-3">{v !== type ? 'Changes the visit screen, colours and words for everyone at this clinic. Patients and records stay.' : t.ready ? 'Fully built.' : 'Early version.'}</div>
+      </div>
+      <Select aria-label="Clinic type" value={v} onChange={(e) => setV(e.target.value as ClinicTypeKey)} className="!w-auto">{TYPE_ORDER.map((k) => <option key={k} value={k}>{CLINIC_TYPES[k].label}{CLINIC_TYPES[k].ready ? '' : ' (early version)'}</option>)}</Select>
+      {v !== type && <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>Change type</Button>}
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- new clinic, settings
 
 function TempPassword({ email, temp, name, clinic }: { email: string; temp: string; name: string; clinic: string }) {
@@ -355,12 +386,12 @@ function TempPassword({ email, temp, name, clinic }: { email: string; temp: stri
 }
 
 function NewClinicDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
-  const [f, setF] = useState({ clinicName: '', doctor: '', email: '', city: '', phone: '', trialDays: '30' })
+  const [f, setF] = useState({ clinicName: '', doctor: '', email: '', city: '', phone: '', trialDays: '30', type: 'physio' as ClinicTypeKey })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState<{ email: string; temp: string } | null>(null)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  const close = () => { onClose(); setTimeout(() => { setDone(null); setErr(null); setF({ clinicName: '', doctor: '', email: '', city: '', phone: '', trialDays: '30' }) }, 300) }
+  const close = () => { onClose(); setTimeout(() => { setDone(null); setErr(null); setF({ clinicName: '', doctor: '', email: '', city: '', phone: '', trialDays: '30', type: 'physio' }) }, 300) }
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true)
     try {
@@ -374,6 +405,9 @@ function NewClinicDialog({ open, onClose, onCreated }: { open: boolean; onClose:
       {done ? <TempPassword email={done.email} temp={done.temp} name={withDr(f.doctor)} clinic={f.clinicName} /> : (
         <form id="new-clinic" onSubmit={submit} className="grid sm:grid-cols-2 gap-4">
           <Field label="Clinic name"><Input value={f.clinicName} onChange={set('clinicName')} required /></Field>
+          <Field label="Clinic type" hint={CLINIC_TYPES[f.type].ready ? 'Fully built.' : 'Early version: general visit screen with complaints, diagnosis, medicines and a printed prescription.'}>
+            <Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as ClinicTypeKey })}>{TYPE_ORDER.map((k) => <option key={k} value={k}>{CLINIC_TYPES[k].label}{CLINIC_TYPES[k].ready ? '' : ' (early version)'}</option>)}</Select>
+          </Field>
           <Field label="Doctor's name" hint="Dr. is added for you."><Input value={f.doctor} onChange={set('doctor')} required /></Field>
           <Field label="Login email" hint="Their username. It doesn't need to be a real inbox."><Input type="email" value={f.email} onChange={set('email')} required autoComplete="off" /></Field>
           <Field label="City"><Input value={f.city} onChange={set('city')} /></Field>

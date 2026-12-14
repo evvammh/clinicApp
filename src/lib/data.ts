@@ -152,6 +152,11 @@ export interface SessionRecord {
   exercises: PrescribedExercise[]
   note: string
   by: string
+  /** Visits in non-physio clinics (general visit screen) */
+  complaints?: string[]
+  dx?: string
+  meds?: { name: string; pattern: string; days: number }[]
+  advice?: string[]
 }
 
 export interface Pkg { id: string; name: string; sessions: number; price: number; validityDays: number }

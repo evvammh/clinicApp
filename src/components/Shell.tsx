@@ -18,6 +18,11 @@ const NAV: { view: View; label: string; icon: typeof LayoutGrid }[] = [
 ]
 
 export const ROLE_LABEL: Record<string, string> = { owner: 'Owner · Physio', physio: 'Physiotherapist', desk: 'Front desk' }
+/** Role names fit the clinic: in a non-physio clinic the clinical role is a doctor. */
+export function roleLabel(role: string, type: string) {
+  if (type === 'physio') return ROLE_LABEL[role] ?? role
+  return ({ owner: 'Owner', physio: 'Doctor', desk: 'Front desk' } as Record<string, string>)[role] ?? role
+}
 
 function useNav() {
   const { owner } = useRole()
@@ -86,7 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="w-10 h-10 rounded-[13px] grad text-white flex items-center justify-center"><TypeIcon type={clinic.type} size={19} /></span>
               <span className="leading-tight min-w-0">
                 <span className="block text-[13.5px] font-semibold truncate">{ct.label}</span>
-                <span className="block text-[11.5px] text-ink-3">{ct.ready ? 'Template active' : 'Template preview'}</span>
+                <span className="block text-[11.5px] text-ink-3">{ct.ready || mode === 'app' ? 'Template active' : 'Template preview'}</span>
               </span>
             </button>
           </div>
@@ -165,7 +170,7 @@ function TopBar() {
         </div>
         <button type="button" onClick={() => go('settings')} className="flex items-center gap-2 h-12 pl-1 pr-1 xl:pr-3 rounded-full hover:bg-ink/[.04]">
           <Ring value={1} size={40} stroke={2.5}><Avatar name={who} size={32} /></Ring>
-          <span className="hidden xl:block text-[13px] font-semibold leading-tight text-left">{who}<br /><span className="font-normal text-ink-3 text-[11.5px]">{mode === 'app' ? ROLE_LABEL[role] : ct.short}</span></span>
+          <span className="hidden xl:block text-[13px] font-semibold leading-tight text-left">{who}<br /><span className="font-normal text-ink-3 text-[11.5px]">{mode === 'app' ? roleLabel(role, clinic.type) : ct.short}</span></span>
         </button>
       </div>
       {!ct.ready && mode === 'demo' && (
