@@ -74,10 +74,19 @@ button { -webkit-tap-highlight-color: transparent; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
 
 /* Printing: only the exercise sheet */
+/* Printing a sheet: only the copy in #print-root goes on paper (src/lib/print.ts) */
+#print-root { display: none; }
+@page { size: A4; margin: 12mm; }
 @media print {
-  body * { visibility: hidden !important; }
-  .print-area, .print-area * { visibility: visible !important; }
-  .print-area { position: absolute !important; left: 0; top: 0; width: 100% !important; box-shadow: none !important; border-radius: 0 !important; }
+  html.printing body > *:not(#print-root) { display: none !important; }
+  html.printing #print-root { display: block !important; }
+  html.printing, html.printing body { background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  #print-root .print-area { width: 100% !important; max-width: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print-root .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Without the copy (an unexpected print), fall back to printing just the sheet in place */
+  html:not(.printing) body * { visibility: hidden !important; }
+  html:not(.printing) .print-area, html:not(.printing) .print-area * { visibility: visible !important; }
+  html:not(.printing) .print-area { position: absolute !important; left: 0; top: 0; width: 100% !important; box-shadow: none !important; }
   .aurora, .grain::after { display: none !important; }
 }
 

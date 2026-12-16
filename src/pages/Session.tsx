@@ -9,6 +9,7 @@ import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segme
 import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
+import { printSheet } from '../lib/print'
 import { DentalCard } from '../components/Dental'
 import { exById, useApp } from '../lib/store'
 import { sendPlan } from '../lib/plan'
@@ -263,7 +264,7 @@ function PhysioSession() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
-            <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => window.print(), 450) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
+            <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => printSheet(), 150) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null}>
             Finish session{extras.length ? ` · ${rupees(extras.reduce((a, m) => a + EXTRA_CHARGES[m], 0))} extra` : ''}
@@ -499,7 +500,7 @@ function ConsultSession() {
           </article>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={share}><Send size={16} />WhatsApp</Button>
-            <Button onClick={() => (s.mode === 'app' ? window.print() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
+            <Button onClick={() => (s.mode === 'app' ? printSheet() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)}>Finish visit and bill</Button>
         </div>
