@@ -143,6 +143,9 @@ def main():
             # His own treatment and exercise, typed once
             pg.get_by_label('Add a treatment').fill('Cupping therapy'); pg.get_by_label('Add a treatment').press('Enter')
             expect(pg.get_by_role('button', name='Cupping therapy', exact=True)).to_have_attribute('aria-pressed', 'true')
+            pg.get_by_role('button', name='MRI knee', exact=True).click()
+            pg.get_by_label('Add an investigation').fill('X-ray left knee AP & lateral'); pg.get_by_label('Add an investigation').press('Enter')
+            expect(pg.get_by_text('2 on the sheet and the WhatsApp plan')).to_be_visible()
             pg.get_by_role('button', name='Type your own exercise').click()
             pg.get_by_label('Exercise name').fill('Wall push-ups')
             pg.get_by_label('How to do it').fill('Hands on the wall, bend the elbows slowly')
@@ -174,6 +177,7 @@ def main():
             own = [x for x in ses['exercises'] if x['id'].startswith('cx_')]
             assert own and own[0]['name'] == 'Wall push-ups' and own[0]['hold'] == 5 and 'elbows' in own[0]['cue'], ses['exercises']
             assert 'Cupping therapy' in ses['modalities'], ses['modalities']
+            assert ses.get('investigations') == ['MRI knee', 'X-ray left knee AP & lateral'], ses.get('investigations')
             expect(pg.get_by_role('heading', level=1)).to_contain_text('Dr.', timeout=15000)
             pg.evaluate("location.hash='patients'")
             search = pg.get_by_placeholder('Name, phone or condition')

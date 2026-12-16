@@ -224,7 +224,7 @@ export const MED_NOTES = ['After food', 'Before food', 'Empty stomach', 'At bedt
 
 /** Common investigations for each clinic type; doctors can add their own, which are remembered. */
 export const TESTS: Record<ClinicTypeKey, string[]> = {
-  physio: ['X-ray', 'MRI', 'Vitamin D', 'Vitamin B12', 'Uric acid', 'Nerve conduction study'],
+  physio: ['X-ray', 'MRI', 'CT scan', 'Ultrasound', 'Nerve conduction study', 'EMG', 'CBC', 'ESR', 'CRP', 'Vitamin D', 'Vitamin B12', 'Uric acid', 'RA factor', 'HLA-B27', 'Bone density (DEXA)'],
   general: ['CBC', 'Blood sugar (fasting)', 'Blood sugar (PP)', 'HbA1c', 'Lipid profile', 'Thyroid profile (TSH)', 'LFT', 'KFT', 'Urine routine', 'Chest X-ray', 'ECG'],
   gynae: ['CBC', 'Blood group & Rh', 'TSH', 'Urine routine', 'Blood sugar (fasting)', 'OGTT (75 g)', 'HIV, HBsAg, VDRL', 'NT scan', 'Anomaly scan', 'Growth scan', 'Pelvic ultrasound', 'Pap smear'],
   dental: ['IOPA X-ray', 'OPG', 'CBCT', 'Blood sugar (random)', 'CBC', 'BT / CT'],

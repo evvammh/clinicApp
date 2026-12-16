@@ -156,6 +156,8 @@ function PhysioSession() {
             <AddBox label="Add a treatment" placeholder="Type a treatment, e.g. Cupping, Kinesio taping" onAdd={(v) => { if (!d.modalities.includes(v)) s.updateDraft({ modalities: [...d.modalities, v] }); s.rememberFav('treatments', v) }} />
           </Card>
 
+          <PhysioTests region={d.region} />
+
           <Card>
             <CardTitle sub={`${d.exercises.length} in the home programme`}
               right={<Segmented value={lib} onChange={setLib} options={[{ value: 'suggested', label: d.region }, { value: 'all', label: 'All' }]} />}>Exercises</CardTitle>
@@ -257,6 +259,7 @@ function PhysioSession() {
                     )
                   })}
                 </ol>
+                {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'ये जाँचें करवाएँ' : 'Tests to get done'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
                 <div className="text-[12.5px] bg-[#fef1e2] text-[#92400e] rounded-lg px-3 py-2">{hi ? 'दर्द 5/10 से ज़्यादा हो तो व्यायाम रोकें और हमें फ़ोन करें।' : 'Stop and call us if pain goes above 5/10.'} {s.clinic.phone}</div>
               </motion.article>
             )}
@@ -266,7 +269,7 @@ function PhysioSession() {
             <div className="flex flex-wrap gap-1.5">{NEXT.map((n) => <Chip key={n} on={d.next === n} onClick={() => s.updateDraft({ next: n })}>{n}</Chip>)}</div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
+            <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next, d.investigations) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
             <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => printSheet(), 150) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null}>
@@ -365,6 +368,24 @@ function merge(...lists: (string[] | undefined)[]) {
 }
 
 /** A small "type and add" box; Enter adds. */
+/** Tests to get done: scans are named for today's body part (X-ray knee), anything else can be typed. */
+const IMAGING = new Set(['X-ray', 'MRI', 'CT scan', 'Ultrasound'])
+function PhysioTests({ region }: { region: Region }) {
+  const s = useApp()
+  const d = s.draft!
+  const part = region.toLowerCase()
+  const base = TESTS.physio.map((t) => (IMAGING.has(t) ? `${t} ${part}` : t))
+  const all = [...new Set([...base, ...(s.clinic.favs?.tests ?? []), ...d.investigations])]
+  const toggle = (t: string) => s.updateDraft({ investigations: d.investigations.includes(t) ? d.investigations.filter((x) => x !== t) : [...d.investigations, t] })
+  return (
+    <Card>
+      <CardTitle sub={d.investigations.length ? `${d.investigations.length} on the sheet and the WhatsApp plan` : 'Tests to get done before the next session'}>Investigations</CardTitle>
+      <div className="flex flex-wrap gap-2">{all.map((t) => <Chip key={t} on={d.investigations.includes(t)} onClick={() => toggle(t)}>{t}</Chip>)}</div>
+      <AddBox label="Add an investigation" placeholder="Type a test, e.g. X-ray left knee AP & lateral" onAdd={(v) => { if (!d.investigations.includes(v)) s.updateDraft({ investigations: [...d.investigations, v] }); s.rememberFav('tests', v) }} />
+    </Card>
+  )
+}
+
 /** The doctor's own exercises: typed once, then one tap from the favourites row. */
 function OwnExercises() {
   const s = useApp()

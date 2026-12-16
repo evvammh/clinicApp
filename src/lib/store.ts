@@ -417,7 +417,7 @@ export const useApp = create<State>((set, get) => ({
     const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
-      modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
+      modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], ...(physio && d.investigations.length ? { investigations: d.investigations } : {}), note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
       ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
     }
     set({

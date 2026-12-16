@@ -210,7 +210,7 @@ export function PatientProfile() {
                 <li key={s.id} className="p-5 flex flex-wrap gap-4">
                   <div className="w-[120px]"><div className="font-semibold">Session {s.no}</div><div className="text-[12.5px] text-ink-3">{fmtDate(s.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div></div>
                   <div className="flex gap-2 w-[180px] flex-wrap"><Badge tone={s.pain <= 3 ? 'good' : s.pain <= 6 ? 'warn' : 'bad'}>Pain {s.pain}</Badge><Badge tone="accent">{s.rom}°</Badge></div>
-                  <div className="flex-1 min-w-[220px] text-[13.5px]"><div>{s.note}</div><div className="text-ink-3 text-[12.5px] mt-1">{s.modalities.join(', ')} · {s.exercises.length} exercises · {s.by}</div></div>
+                  <div className="flex-1 min-w-[220px] text-[13.5px]"><div>{s.note}</div><div className="text-ink-3 text-[12.5px] mt-1">{s.modalities.join(', ')} · {s.exercises.length} exercises · {s.by}</div>{s.investigations?.length ? <div className="text-[12.5px] text-ink-2 mt-0.5">Tests: {s.investigations.join(', ')}</div> : null}</div>
                 </li>
               ) : (
                 <li key={s.id} className="p-5 flex flex-wrap gap-4">

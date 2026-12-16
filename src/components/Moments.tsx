@@ -98,7 +98,7 @@ export function Celebration() {
               {mode === 'app' && c.physio && (() => {
                 const p = patients.find((x) => x.id === c.patientId)
                 return p && p.current.length > 0 ? (
-                  <Button variant="secondary" onClick={() => void sendPlan(p, p.current, c.next)}><Send size={16} />Send exercise plan on WhatsApp</Button>
+                  <Button variant="secondary" onClick={() => void sendPlan(p, p.current, c.next, p.sessions[p.sessions.length - 1]?.investigations ?? [])}><Send size={16} />Send exercise plan on WhatsApp</Button>
                 ) : null
               })()}
               <div className="flex flex-wrap gap-2">
