@@ -4,13 +4,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ExerciseFigure } from '../components/Figure'
 import { Ring, Segmented, soft } from '../components/ui'
-import { EXERCISES, FREQ_HI, type Freq } from '../lib/data'
+import { exInfo, FREQ_HI, type Freq } from '../lib/data'
 import { NEXT_HI } from '../lib/plan'
 import { applyMode, applyTheme } from '../lib/store'
 import { SmilePlan, type SmileData } from './SmilePlan'
 import { BabyJourney, type BabyData } from './BabyJourney'
 
-interface Plan { first: string; clinic: string; phone: string; doctor: string; next: string; lang: 'en' | 'hi'; exercises: { id: string; sets: number; reps: number; hold?: number; freq: Freq }[]; updatedAt: string }
+interface Plan { first: string; clinic: string; phone: string; doctor: string; next: string; lang: 'en' | 'hi'; exercises: { id: string; sets: number; reps: number; hold?: number; freq: Freq; name?: string; cue?: string }[]; updatedAt: string }
 
 const T = {
   en: { hello: 'Hello', sub: 'Your home exercises', today: 'done today', next: 'Next session', stop: 'Stop and call the clinic if pain goes above 5 out of 10.', call: 'Call the clinic', hold: 'Hold', start: 'Start', done: 'Done', markDone: 'Mark done', again: 'Again', sets: 'sets', reps: 'reps', allDone: 'All done for today. Well done!', from: 'From', loading: 'Opening your exercises…' },
@@ -77,8 +77,7 @@ export function PatientPlan({ token }: { token: string }) {
         </div>
 
         {plan.exercises.map((x, i) => {
-          const e = EXERCISES.find((k) => k.id === x.id)
-          if (!e) return null
+          const e = exInfo(x)
           const isDone = done.includes(x.id)
           return (
             <motion.article key={x.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...soft, delay: i * 0.06 }}

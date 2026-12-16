@@ -6,7 +6,7 @@ import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft } from '../components/ui'
-import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
+import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
 import { printSheet } from '../lib/print'
@@ -147,12 +147,13 @@ function PhysioSession() {
           <Card>
             <CardTitle sub="Extras that are charged show their price">Treatment today</CardTitle>
             <div className="flex flex-wrap gap-2">
-              {MODALITIES.map((m) => (
+              {[...new Set([...MODALITIES, ...(s.clinic.favs?.treatments ?? []), ...d.modalities])].map((m) => (
                 <Chip key={m} on={d.modalities.includes(m)} onClick={() => s.updateDraft({ modalities: d.modalities.includes(m) ? d.modalities.filter((x) => x !== m) : [...d.modalities, m] })}>
                   {m}{EXTRA_CHARGES[m] ? <span className="ml-1 opacity-70 font-normal">+{rupees(EXTRA_CHARGES[m])}</span> : null}
                 </Chip>
               ))}
             </div>
+            <AddBox label="Add a treatment" placeholder="Type a treatment, e.g. Cupping, Kinesio taping" onAdd={(v) => { if (!d.modalities.includes(v)) s.updateDraft({ modalities: [...d.modalities, v] }); s.rememberFav('treatments', v) }} />
           </Card>
 
           <Card>
@@ -187,13 +188,14 @@ function PhysioSession() {
                 </motion.div>
               )}
             </AnimatePresence>
+            <OwnExercises />
             {d.exercises.length === 0 ? (
-              <div className="mt-2 text-[13.5px] text-ink-3 border border-dashed border-line-2 rounded-[18px] p-8 text-center">Tap an exercise above to add it to the home programme.</div>
+              <div className="mt-2 text-[13.5px] text-ink-3 border border-dashed border-line-2 rounded-[18px] p-8 text-center">Tap an exercise above, or type your own, to add it to the home programme.</div>
             ) : (
               <ul className="mt-2 flex flex-col gap-2">
                 <AnimatePresence initial={false}>
                   {d.exercises.map((x) => {
-                    const e = exById(x.id)
+                    const e = exById(x.id, x)
                     return (
                       <motion.li key={x.id} layout initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }} transition={soft}
                         className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-[18px] bg-surface-2 border border-line">
@@ -246,7 +248,7 @@ function PhysioSession() {
                 <div className="text-[14px] font-bold" style={{ color: 'rgb(var(--accent-ink))' }}>{hi ? 'घर पर रोज़ ये व्यायाम करें' : 'Do these exercises at home'}</div>
                 <ol className="flex flex-col gap-3">
                   {d.exercises.map((x, i) => {
-                    const e = exById(x.id)
+                    const e = exById(x.id, x)
                     return (
                       <li key={x.id} className="flex gap-3 text-[13px] leading-snug">
                         <span className="flex flex-none -my-1"><ExerciseFigure id={e.id} frame="a" size={52} /><ExerciseFigure id={e.id} frame="b" size={52} /></span>
@@ -363,6 +365,50 @@ function merge(...lists: (string[] | undefined)[]) {
 }
 
 /** A small "type and add" box; Enter adds. */
+/** The doctor's own exercises: typed once, then one tap from the favourites row. */
+function OwnExercises() {
+  const s = useApp()
+  const d = s.draft!
+  const favs = s.clinic.favs?.exercises ?? []
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ name: '', cue: '', sets: 2, reps: 10, hold: '' })
+  const add = () => {
+    if (!f.name.trim()) return
+    const hold = parseInt(f.hold, 10)
+    s.addCustomExercise({ name: f.name, cue: f.cue, sets: f.sets, reps: f.reps, hold: Number.isFinite(hold) && hold > 0 ? Math.min(120, hold) : undefined })
+    setF({ name: '', cue: '', sets: 2, reps: 10, hold: '' }); setOpen(false)
+  }
+  return (
+    <div className="mt-1 mb-3">
+      {favs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <span className="text-[12.5px] font-semibold text-ink-3 mr-1">Your exercises</span>
+          {favs.slice(0, 16).map((x) => {
+            const added = d.exercises.some((e) => e.id === customExId(x.name))
+            return <Chip key={x.name} on={added} onClick={() => !added && s.addCustomExercise(x)}><span className="inline-flex items-center gap-1">{added ? <Check size={13} /> : <Plus size={13} />}{x.name}</span></Chip>
+          })}
+        </div>
+      )}
+      {!open ? (
+        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}><Plus size={15} />Type your own exercise</Button>
+      ) : (
+        <div className="rounded-[18px] border border-line bg-surface-2 p-3.5 flex flex-col gap-2.5">
+          <Input autoFocus aria-label="Exercise name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') add() }} placeholder="Exercise name, e.g. Wall push-ups" className="!h-10" />
+          <Input aria-label="How to do it" value={f.cue} onChange={(e) => setF({ ...f, cue: e.target.value })} placeholder="How to do it (optional), e.g. Hands on the wall, bend the elbows slowly" className="!h-10" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Stepper label="sets" value={f.sets} min={1} max={5} onChange={(v) => setF({ ...f, sets: v })} unit="sets" w="w-[58px]" />
+            <Stepper label="reps" value={f.reps} min={1} max={30} onChange={(v) => setF({ ...f, reps: v })} unit="reps" w="w-[62px]" />
+            <Input aria-label="Hold for, in seconds (optional)" inputMode="numeric" value={f.hold} onChange={(e) => setF({ ...f, hold: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="Hold (s)" className="!h-9 !w-[84px] text-center" />
+            <div className="flex-1" />
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button size="sm" variant="primary" onClick={add} disabled={!f.name.trim()}><Plus size={15} />Add exercise</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function AddBox({ label, placeholder, onAdd, list }: { label: string; placeholder: string; onAdd: (v: string) => void; list?: string }) {
   const [v, setV] = useState('')
   const add = () => { const t = v.trim(); if (t) { onAdd(t); setV('') } }

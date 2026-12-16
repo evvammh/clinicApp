@@ -190,7 +190,7 @@ function SmileShare({ open, onClose, p }: { open: boolean; onClose: () => void; 
   const s = useApp()
   const images = s.files.filter((f) => f.patientId === p.id && f.type.startsWith('image/') && f.type !== 'image/heic')
   const [pick, setPick] = useState<string[] | null>(null)
-  const chosen = pick ?? images.filter((f) => /marked/i.test(f.name)).map((f) => f.id)
+  const chosen = pick ?? images.filter((f) => /marked/i.test(f.name + ' ' + (f.label ?? ''))).map((f) => f.id)
   const [lang, setLang] = useState<'en' | 'hi'>(s.lang)
   const send = async () => {
     const steps = p.tx ?? []

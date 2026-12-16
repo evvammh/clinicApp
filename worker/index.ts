@@ -12,7 +12,7 @@
 // - Login is throttled per email: 8 failures in 15 minutes locks for 15 minutes.
 
 import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
-import { deleteFile, readFile, uploadFile } from './files'
+import { deleteFile, labelFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
 import { adminRoute, ownerSubscription, planFor } from './plans'
 import { API_VERSION, audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
@@ -147,7 +147,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     } else {
       data = JSON.stringify({
         ...base, next: String(plan.next ?? '').slice(0, 40),
-        exercises: Array.isArray(plan.exercises) ? plan.exercises.slice(0, 20).map((x: any) => ({ id: String(x.id).slice(0, 40), sets: +x.sets || 1, reps: +x.reps || 1, hold: x.hold ? +x.hold : undefined, freq: String(x.freq ?? '').slice(0, 30) })) : [],
+        exercises: Array.isArray(plan.exercises) ? plan.exercises.slice(0, 20).map((x: any) => ({ id: String(x.id).slice(0, 40), sets: +x.sets || 1, reps: +x.reps || 1, hold: x.hold ? +x.hold : undefined, freq: String(x.freq ?? '').slice(0, 30), ...(String(x.id).startsWith('cx_') ? { name: String(x.name ?? '').slice(0, 80), cue: String(x.cue ?? '').slice(0, 200) } : {}) })) : [],
       })
     }
     const existing = await env.DB.prepare('SELECT token FROM shares WHERE clinic_id = ? AND patient_id = ?').bind(s.clinicId, patientId).first<{ token: string }>()
@@ -167,7 +167,9 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     const f = body?.favs ?? {}
     const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x: string) => x.slice(0, 120)).slice(0, 80) : [])
     const meds = Array.isArray(f.meds) ? f.meds.filter((x: any) => x && typeof x.name === 'string').slice(0, 80).map((x: any) => ({ name: String(x.name).slice(0, 120), pattern: String(x.pattern ?? '').slice(0, 20), days: Math.max(1, Math.min(365, Number(x.days) || 1)), ...(x.note ? { note: String(x.note).slice(0, 60) } : {}) })) : []
-    const favs = { meds, tests: strs(f.tests), complaints: strs(f.complaints), dx: strs(f.dx), advice: strs(f.advice) }
+    const n = (v: unknown, lo: number, hi: number, d: number) => Math.max(lo, Math.min(hi, Math.round(Number(v)) || d))
+    const exercises = Array.isArray(f.exercises) ? f.exercises.filter((x: any) => x && typeof x.name === 'string').slice(0, 80).map((x: any) => ({ name: String(x.name).slice(0, 80), ...(x.cue ? { cue: String(x.cue).slice(0, 200) } : {}), sets: n(x.sets, 1, 5, 2), reps: n(x.reps, 1, 30, 10), ...(x.hold ? { hold: n(x.hold, 1, 120, 10) } : {}) })) : []
+    const favs = { meds, tests: strs(f.tests), complaints: strs(f.complaints), dx: strs(f.dx), advice: strs(f.advice), exercises, treatments: strs(f.treatments) }
     const row = await env.DB.prepare('SELECT data FROM clinics WHERE id = ?').bind(s.clinicId).first<{ data: string }>()
     const data = { ...JSON.parse(row?.data ?? '{}'), favs }
     await env.DB.prepare('UPDATE clinics SET data = ? WHERE id = ?').bind(JSON.stringify(data), s.clinicId).run()
@@ -239,6 +241,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const fm = p.match(/^\/api\/files\/(f_[A-Za-z0-9_-]{6,40})$/)
   if (fm && m === 'GET') return readFile(env, s, fm[1])
   if (fm && m === 'DELETE') return deleteFile(env, s, fm[1])
+  if (fm && m === 'PATCH') return labelFile(req, env, s, fm[1])
 
   // ----- reminders -----
   if (p === '/api/reminders' && m === 'GET') {

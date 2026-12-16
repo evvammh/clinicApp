@@ -150,7 +150,17 @@ export const EXERCISES: Exercise[] = [
 export const MODALITIES = ['IFT', 'TENS', 'Ultrasound', 'Hot pack', 'Cryotherapy', 'Manual therapy', 'Kinesio taping', 'Dry needling', 'Traction']
 export const EXTRA_CHARGES: Record<string, number> = { 'Kinesio taping': 200, 'Dry needling': 400 }
 
-export interface PrescribedExercise { id: string; sets: number; reps: number; hold?: number; freq: Freq }
+/** A library exercise by id, or one the doctor typed (id starts with "cx_", with its own name and instructions). */
+export interface PrescribedExercise { id: string; sets: number; reps: number; hold?: number; freq: Freq; name?: string; cue?: string }
+export interface CustomExercise { name: string; cue?: string; sets: number; reps: number; hold?: number }
+export const customExId = (name: string) => 'cx_' + (name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 36) || 'exercise')
+/** Name and instructions for any prescribed exercise, library or typed. */
+export function exInfo(x: { id: string; name?: string; cue?: string }): Exercise & { custom?: boolean } {
+  const e = EXERCISES.find((k) => k.id === x.id)
+  if (e) return e
+  const name = x.name || 'Exercise'
+  return { id: x.id, name, hi: name, region: 'Knee', cue: x.cue ?? '', cueHi: x.cue ?? '', sets: 2, reps: 10, level: 1, custom: true }
+}
 export type Freq = 'Twice daily' | 'Once daily' | 'Alternate days'
 export const FREQS: Freq[] = ['Twice daily', 'Once daily', 'Alternate days']
 export const FREQ_HI: Record<Freq, string> = { 'Twice daily': 'दिन में दो बार', 'Once daily': 'दिन में एक बार', 'Alternate days': 'एक दिन छोड़कर' }

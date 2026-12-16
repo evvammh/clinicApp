@@ -510,6 +510,8 @@ with sync_playwright() as p:
         expect(dp.get_by_text('Teeth and treatment')).to_be_visible(timeout=10000)
         dp.get_by_role('button', name=re.compile('^Files')).click()
         dp.locator('input[type=file]').set_input_files('/tmp/xray-test.png')
+        ld = dp.get_by_role('dialog', name='What are you uploading?')
+        ld.get_by_role('button', name='OPG', exact=True).click(); ld.get_by_role('button', name='Upload OPG').click()
         expect(dp.get_by_text('xray-test')).to_be_visible(timeout=15000)
         dp.get_by_text('xray-test').first.click()
         dp.get_by_role('button', name='Mark up').click()

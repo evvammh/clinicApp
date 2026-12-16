@@ -1,20 +1,19 @@
 // Exercise plan: the WhatsApp message and the personal link.
 import { api } from './api'
-import { EXERCISES, FREQ_HI, type Patient, type PrescribedExercise } from './data'
+import { exInfo, FREQ_HI, type Patient, type PrescribedExercise } from './data'
 import { useApp } from './store'
 import { whatsappUrl } from './util'
 
-const exById = (id: string) => EXERCISES.find((e) => e.id === id)!
 export const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
 
 /** The home programme as a WhatsApp message. */
-export function planText(name: string, clinic: string, phone: string, exercises: { id: string; sets: number; reps: number; hold?: number; freq: string }[], next: string, lang: 'en' | 'hi', link?: string) {
+export function planText(name: string, clinic: string, phone: string, exercises: { id: string; sets: number; reps: number; hold?: number; freq: string; name?: string; cue?: string }[], next: string, lang: 'en' | 'hi', link?: string) {
   const hi = lang === 'hi'
   const lines = exercises.map((x, i) => {
-    const e = exById(x.id)
+    const e = exInfo(x)
     const freq = hi ? FREQ_HI[x.freq as keyof typeof FREQ_HI] : x.freq.toLowerCase()
     const hold = x.hold ? (hi ? `, ${x.hold} सेकंड रोकें` : `, hold ${x.hold}s`) : ''
-    return `${i + 1}. *${hi ? e.hi : e.name}*: ${x.sets} × ${x.reps}${hold}, ${freq}\n   ${hi ? e.cueHi : e.cue}`
+    return `${i + 1}. *${hi ? e.hi : e.name}*: ${x.sets} × ${x.reps}${hold}, ${freq}${(hi ? e.cueHi : e.cue) ? `\n   ${hi ? e.cueHi : e.cue}` : ''}`
   })
   const linkLine = link ? (hi ? `\n\n▶ व्यायाम चलते हुए चित्रों के साथ देखें:\n${link}` : `\n\n▶ Watch your exercises (animated):\n${link}`) : ''
   return hi

@@ -137,7 +137,14 @@ export function ExerciseFigure({ id, size = 120, frame, className, offset = 0 }:
     const un = subscribe((s) => { if (visible) setT(phase(s / period + offset)) })
     return () => { un(); io.disconnect() }
   }, [frame, spec, offset])
-  if (!spec) return null
+  if (!spec) return ( // a typed exercise: a simple figure, no animation
+    <svg viewBox="0 0 120 96" width={size} height={(size * 96) / 120} className={className} role="img" aria-label="Exercise">
+      <line x1="16" y1="86" x2="104" y2="86" stroke="rgb(var(--ink) / .12)" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="60" cy="20" r="8" fill="rgb(var(--ink) / .82)" />
+      <path d="M60 30 L60 56 M60 56 L50 84 M60 56 L70 84 M60 36 L42 48 M60 36 L78 48" stroke="rgb(var(--ink) / .82)" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <circle cx="60" cy="46" r="15" fill="rgb(var(--accent))" opacity=".14" />
+    </svg>
+  )
   const vb = frameFor(id)
   const p = lerpPose(spec.a, spec.b, t)
   const j = joints(p)

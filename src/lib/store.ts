@@ -8,13 +8,14 @@ import { enqueueDelete, startSync, stopSync } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
   type Appointment, type ClinicTypeKey, type Med, type Obs, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
+  exInfo, customExId, type CustomExercise,
 } from './data'
 
 export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'reports' | 'settings'
 export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'reports', 'settings']
 
 export type Role = 'owner' | 'physio' | 'desk'
-export interface FileMeta { id: string; patientId: string; name: string; type: string; size: number; at: string; by: string }
+export interface FileMeta { id: string; patientId: string; name: string; type: string; size: number; at: string; by: string; label?: string }
 export interface ReminderRow { appointment_id: string; status: string; sent_at: string }
 
 export interface Draft {
@@ -47,7 +48,7 @@ export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app' | 'admin'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
 /** What a clinic has typed in visits, offered again as one-tap choices. */
-export interface Favs { meds?: Med[]; tests?: string[]; complaints?: string[]; dx?: string[]; advice?: string[] }
+export interface Favs { meds?: Med[]; tests?: string[]; complaints?: string[]; dx?: string[]; advice?: string[]; exercises?: CustomExercise[]; treatments?: string[] }
 interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; favs?: Favs; prices?: Record<string, number>; sheetLang?: 'en' | 'hi'; seeded?: boolean }
 
 interface State {
@@ -61,6 +62,7 @@ interface State {
   whatsapp: boolean
   addFile: (f: FileMeta) => void
   removeFile: (id: string) => void
+  updateFile: (f: FileMeta) => void
   markReminded: (apptId: string) => void
   mode: Mode
   user: Me['user'] | null
@@ -117,6 +119,7 @@ interface State {
   startSession: (apptId: string) => void
   updateDraft: (p: Partial<Draft>) => void
   addExercise: (id: string) => void
+  addCustomExercise: (c: CustomExercise) => void
   updateExercise: (id: string, p: Partial<PrescribedExercise>) => void
   removeExercise: (id: string) => void
   cycleFreq: (id: string) => void
@@ -196,6 +199,7 @@ export const useApp = create<State>((set, get) => ({
   whatsapp: false,
   addFile: (f) => set({ files: [f, ...get().files] }),
   removeFile: (id) => set({ files: get().files.filter((f) => f.id !== id) }),
+  updateFile: (f) => set({ files: get().files.map((x) => (x.id === f.id ? f : x)) }),
   markReminded: (apptId) => set({ appointments: get().appointments.map((a) => (a.id === apptId ? { ...a, reminded: new Date().toISOString() } : a)) }),
   user: null,
   sync: { state: 'synced', queued: 0 },
@@ -365,6 +369,16 @@ export const useApp = create<State>((set, get) => ({
     const ex = EXERCISES.find((e) => e.id === id)!
     set({ draft: { ...d, exercises: [...d.exercises, { id, sets: ex.sets, reps: ex.reps, hold: ex.hold, freq: 'Once daily' }] } })
   },
+  addCustomExercise: (c) => {
+    const d = get().draft
+    const name = c.name.trim().slice(0, 80)
+    if (!d || !name) return
+    const id = customExId(name)
+    const cue = c.cue?.trim().slice(0, 200) || undefined
+    const item = { id, name, cue, sets: c.sets, reps: c.reps, hold: c.hold, freq: 'Once daily' as const }
+    set({ draft: { ...d, exercises: d.exercises.some((e) => e.id === id) ? d.exercises.map((e) => (e.id === id ? { ...e, ...item, freq: e.freq } : e)) : [...d.exercises, item] } })
+    get().rememberFav('exercises', { name, cue, sets: c.sets, reps: c.reps, hold: c.hold })
+  },
   updateExercise: (id, p) => { const d = get().draft; if (d) set({ draft: { ...d, exercises: d.exercises.map((e) => (e.id === id ? { ...e, ...p } : e)) } }) },
   removeExercise: (id) => { const d = get().draft; if (d) set({ draft: { ...d, exercises: d.exercises.filter((e) => e.id !== id) } }) },
   cycleFreq: (id) => {
@@ -487,7 +501,7 @@ function bump(get: () => State, set: (p: Partial<State>) => void) {
 applyTheme(startClinic.type)
 applyMode(readTheme())
 
-export const exById = (id: string) => EXERCISES.find((e) => e.id === id)!
+export const exById = (id: string, x?: { name?: string; cue?: string }) => exInfo({ id, ...x })
 
 /** What the signed-in person may do. Demo mode acts as the owner. */
 export function useRole() {

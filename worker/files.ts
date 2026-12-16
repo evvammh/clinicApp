@@ -1,6 +1,9 @@
 // Patient files (X-rays, MRI reports, photos). Stored in Workers KV for the pilot;
 // swap the three calls below for an R2 bucket when R2 is enabled on the account.
-import { audit, json, type Env, type Session } from './util'
+import { audit, json, readJson, type Env, type Session } from './util'
+
+/** What the file is, e.g. "MRI · Lumbar spine". */
+const cleanLabel = (v: unknown) => String(v ?? '').replace(/[^\p{L}\p{N} .,·&/()+'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60)
 
 const MAX = 10 * 1024 * 1024
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'])
@@ -19,7 +22,8 @@ export async function uploadFile(req: Request, env: Env, s: Session, url: URL) {
 
   const id = 'f_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16)
   await env.FILES.put(`${s.clinicId}/${id}`, body, { metadata: { type, name } })
-  const meta = { id, patientId, name, type, size: body.byteLength, at: new Date().toISOString(), by: s.name }
+  const label = cleanLabel(url.searchParams.get('label'))
+  const meta = { id, patientId, name, type, size: body.byteLength, at: new Date().toISOString(), by: s.name, ...(label ? { label } : {}) }
   await env.DB.prepare(`INSERT INTO records (clinic_id, kind, id, data, updated_by) VALUES (?, 'file', ?, ?, ?)`).bind(s.clinicId, id, JSON.stringify(meta), s.userId).run()
   await audit(env, s, 'upload', 'file', id)
   return json(meta)
@@ -48,4 +52,17 @@ export async function deleteFile(env: Env, s: Session, id: string) {
   await env.DB.prepare(`UPDATE records SET deleted = 1, updated_at = datetime('now'), updated_by = ? WHERE clinic_id = ? AND kind = 'file' AND id = ?`).bind(s.userId, s.clinicId, id).run()
   await audit(env, s, 'delete', 'file', id)
   return json({ ok: true })
+}
+
+export async function labelFile(req: Request, env: Env, s: Session, id: string) {
+  const row = await env.DB.prepare(`SELECT data FROM records WHERE clinic_id = ? AND kind = 'file' AND id = ? AND deleted = 0`).bind(s.clinicId, id).first<{ data: string }>()
+  if (!row) return json({ error: 'File not found.' }, 404)
+  const body = await readJson(req)
+  const label = cleanLabel(body?.label)
+  const meta = { ...JSON.parse(row.data) }
+  if (label) meta.label = label
+  else delete meta.label
+  await env.DB.prepare(`UPDATE records SET data = ?, updated_at = datetime('now'), updated_by = ? WHERE clinic_id = ? AND kind = 'file' AND id = ?`).bind(JSON.stringify(meta), s.userId, s.clinicId, id).run()
+  await audit(env, s, 'update', 'file', id)
+  return json(meta)
 }

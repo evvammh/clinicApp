@@ -171,7 +171,7 @@ export function PatientProfile() {
                 <CardTitle sub="What they do at home right now">Home programme</CardTitle>
                 {p.current.length === 0 ? <p className="text-[14px] text-ink-3">Set in the first session.</p> : (
                   <ul className="grid sm:grid-cols-2 gap-2">
-                    {p.current.map((x) => { const e = exById(x.id); return (
+                    {p.current.map((x) => { const e = exById(x.id, x); return (
                       <li key={x.id} className="flex gap-3 items-center p-3 rounded-[16px] border border-line"><span className="rounded-[12px] bg-surface-2 flex-none"><ExerciseFigure id={x.id} size={84} /></span><div><div className="text-[14px] font-semibold">{e.name}</div><div className="text-[12.5px] text-ink-3">{x.sets} × {x.reps}{x.hold ? `, ${x.hold}s hold` : ''} · {x.freq.toLowerCase()}</div></div></li>
                     ) })}
                   </ul>

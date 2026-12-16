@@ -140,8 +140,17 @@ def main():
             pg.get_by_role('button', name='IFT', exact=True).click()
             pg.get_by_role('button', name='Add Quad sets').click()
             pg.get_by_role('button', name='Add Heel slides').click()
-            expect(pg.get_by_role('button', name=re.compile('^Remove '))).to_have_count(2)
-            expect(pg.get_by_text('2 in the home programme')).to_be_visible()
+            # His own treatment and exercise, typed once
+            pg.get_by_label('Add a treatment').fill('Cupping therapy'); pg.get_by_label('Add a treatment').press('Enter')
+            expect(pg.get_by_role('button', name='Cupping therapy', exact=True)).to_have_attribute('aria-pressed', 'true')
+            pg.get_by_role('button', name='Type your own exercise').click()
+            pg.get_by_label('Exercise name').fill('Wall push-ups')
+            pg.get_by_label('How to do it').fill('Hands on the wall, bend the elbows slowly')
+            pg.get_by_label('Hold for, in seconds (optional)').fill('5')
+            pg.get_by_role('button', name='Add exercise').click()
+            expect(pg.get_by_role('button', name=re.compile('^Remove '))).to_have_count(3)
+            expect(pg.get_by_text('3 in the home programme')).to_be_visible()
+            expect(pg.get_by_role('button', name=re.compile('^Wall push-ups$'))).to_have_attribute('aria-pressed', 'true')  # now a favourite
             pg.get_by_role('button', name='More reps').first.click()
             note = pg.get_by_placeholder('Anything worth remembering next time')
             type_slow(pg, note, 'Walked in with a stick')
@@ -160,6 +169,11 @@ def main():
 
         with step('Everything is still there after reloading', pg):
             pg.reload()
+            data = pg.request.get(BASE + '/api/data').json()
+            ses = data['session'][-1]
+            own = [x for x in ses['exercises'] if x['id'].startswith('cx_')]
+            assert own and own[0]['name'] == 'Wall push-ups' and own[0]['hold'] == 5 and 'elbows' in own[0]['cue'], ses['exercises']
+            assert 'Cupping therapy' in ses['modalities'], ses['modalities']
             expect(pg.get_by_role('heading', level=1)).to_contain_text('Dr.', timeout=15000)
             pg.evaluate("location.hash='patients'")
             search = pg.get_by_placeholder('Name, phone or condition')
@@ -178,8 +192,20 @@ def main():
                 'c2c0c00000aa1c04f5b6d8c4f10000000049454e44ae426082'))
             pg.get_by_role('button', name=re.compile('^Files')).click()
             pg.locator('input[type=file]').set_input_files(str(png))
+            ld = pg.get_by_role('dialog', name='What are you uploading?')
+            ld.get_by_role('button', name='X-ray', exact=True).click()
+            ld.get_by_label('Report details').fill('Left knee')
+            pg.screenshot(path=str(SHOTS / 'upload-type.png'))
+            ld.get_by_role('button', name='Upload X-ray · Left knee').click()
             img = pg.locator('img[src^="/api/files/"]')
             expect(img).to_have_count(1, timeout=15000)
+            expect(pg.get_by_text('X-ray · Left knee', exact=True)).to_be_visible()
+            pg.get_by_role('button', name='Change type of X-ray · Left knee').click()
+            ld = pg.get_by_role('dialog', name='Type of report')
+            ld.get_by_role('button', name='MRI', exact=True).click(); ld.get_by_role('button', name='Save').click()
+            expect(pg.get_by_text('MRI · Left knee', exact=True)).to_be_visible()
+            pg.screenshot(path=str(SHOTS / 'files-typed.png'))
+            fl = pg.request.get(BASE + '/api/data').json()['file']; assert [f.get('label') for f in fl] == ['MRI · Left knee'], fl
             r = pg.request.get(BASE + img.first.get_attribute('src'))
             assert r.status == 200 and r.headers['content-type'].startswith('image/'), r.status
             img.first.hover()

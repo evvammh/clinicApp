@@ -2,7 +2,7 @@ import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone, Send } from '
 import { sendPlan } from '../lib/plan'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
-import { EXERCISES, FREQ_HI, rupees, type PrescribedExercise } from '../lib/data'
+import { exInfo, FREQ_HI, rupees, type PrescribedExercise } from '../lib/data'
 import { useApp } from '../lib/store'
 import { ExerciseFigure } from './Figure'
 import { Button, Ring, soft } from './ui'
@@ -30,7 +30,7 @@ export function PhonePreview({ name, clinic, exercises, next, lang, phone }: { n
               <ul className="mt-2 flex flex-col gap-1.5">
                 <AnimatePresence initial={false}>
                   {exercises.map((x) => {
-                    const e = EXERCISES.find((k) => k.id === x.id)!
+                    const e = exInfo(x)
                     return (
                       <motion.li key={x.id} layout initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20, height: 0 }} transition={soft} className="flex gap-2 items-center">
                         <span className="rounded-[8px] bg-white/90 flex-none" style={{ ['--ink' as string]: '14 24 21' }}><ExerciseFigure id={e.id} size={46} /></span>
