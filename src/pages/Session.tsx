@@ -10,6 +10,7 @@ import { CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERN
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
 import { printSheet } from '../lib/print'
+import { GynaeSessionExtras } from '../components/Gynae'
 import { DentalCard } from '../components/Dental'
 import { exById, useApp } from '../lib/store'
 import { sendPlan } from '../lib/plan'
@@ -420,7 +421,7 @@ function ConsultSession() {
       {s.clinic.type === 'dental' && <DentalCard p={p} />}
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
-          {s.clinic.type === 'gynae' && <GynaeCard p={p} />}
+          {s.clinic.type === 'gynae' && <><GynaeCard p={p} /><GynaeSessionExtras p={p} /></>}
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
@@ -510,6 +511,19 @@ function ConsultSession() {
   )
 }
 
+/** A number box that keeps what is typed ("11.") while it is being typed. */
+function DecimalInput({ value, max, onValue, ...rest }: { value?: number; max: number; onValue: (v: number | undefined) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [text, setText] = useState(value?.toString() ?? '')
+  useEffect(() => { if ((value?.toString() ?? '') !== text && Number(text) !== value) setText(value?.toString() ?? '') // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
+  return <Input inputMode="decimal" value={text} onChange={(e) => {
+    const t = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6)
+    setText(t)
+    const n = parseFloat(t)
+    onValue(t === '' || !Number.isFinite(n) ? undefined : Math.min(max, n))
+  }} {...rest} />
+}
+
 /** Gynae and antenatal details: pregnancy dating from the LMP, G P L A, BP and weight. */
 function GynaeCard({ p }: { p: Patient }) {
   const s = useApp()
@@ -562,7 +576,10 @@ function GynaeCard({ p }: { p: Patient }) {
               {highBp && <Badge tone="bad">High</Badge>}
             </div></div>
           <label className={field}><span className={lbl}>Weight (kg)</span>
-            <Input aria-label="Weight" inputMode="decimal" value={o.weight ?? ''} onChange={(e) => set({ weight: num(e.target.value, 250) })} className="!h-10 !w-[72px] text-center" placeholder="60" /></label>
+            <DecimalInput aria-label="Weight" value={o.weight} max={250} onValue={(v) => set({ weight: v })} className="!h-10 !w-[72px] text-center" placeholder="60" /></label>
+          <label className={field}><span className={lbl}>Hb (g/dL)</span>
+            <div className="flex items-center gap-1.5"><DecimalInput aria-label="Hb" value={o.hb} max={25} onValue={(v) => set({ hb: v })} className="!h-10 !w-[64px] text-center" placeholder="11.5" />
+              {o.hb !== undefined && o.hb < (o.pregnant ? 11 : 12) && <Badge tone={o.hb < 7 ? 'bad' : 'warn'}>Low</Badge>}</div></label>
         </div>
       </div>
     </Card>

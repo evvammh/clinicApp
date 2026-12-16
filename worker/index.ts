@@ -137,6 +137,13 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
         ...base, kind: 'smile', dentition: plan.dentition === 'child' ? 'child' : 'adult', teeth, files: owned,
         steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 40).map((x: any) => ({ proc: String(x.proc ?? '').slice(0, 20), label: String(x.label ?? '').slice(0, 60), tooth: x.tooth ? String(x.tooth).slice(0, 2) : undefined, price: Math.max(0, Math.round(+x.price || 0)), sittings: Math.max(1, Math.min(60, +x.sittings || 1)), done: Math.max(0, Math.min(60, +x.done || 0)) })) : [],
       })
+    } else if (plan.kind === 'baby') {
+      // Baby journey: only the LMP and which antenatal check-ups are done
+      const lmp = String(plan.lmp ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(lmp)) return json({ error: 'Missing LMP.' }, 400)
+      const done: Record<string, string> = {}
+      for (const [k, v] of Object.entries((plan.done ?? {}) as Record<string, unknown>).slice(0, 20)) if (/^[a-z0-9_]{1,20}$/.test(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) done[k] = v
+      data = JSON.stringify({ ...base, kind: 'baby', lmp, done })
     } else {
       data = JSON.stringify({
         ...base, next: String(plan.next ?? '').slice(0, 40),

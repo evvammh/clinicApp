@@ -1,7 +1,7 @@
 """Subscriptions end to end: admin console, payments, discounts, extensions, cancelling an entry,
 grace and read-only for a clinic, the owner's Subscription section, and who can reach what.
 Run through tests/run-local.sh (fresh local database; never touches live data)."""
-import datetime, re, sys, traceback
+import datetime, re, sys, traceback, urllib.parse
 from playwright.sync_api import sync_playwright, expect
 
 BASE, ADMIN, PW = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -332,7 +332,7 @@ with sync_playwright() as p:
         assert len(call(dp, 'GET', 'data')['body']['patient']) == 1
         st['dctx'].close()
 
-    @step('Gynaecology: pregnancy dating, G P L A, BP and weight, saved and carried forward')
+    @step('Gynaecology: pregnancy dating, wheel, check-up schedule, alerts, trends, Baby journey link, period tracker')
     def _():
         admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
         admin.get_by_role('button', name='New clinic').click()
@@ -364,6 +364,22 @@ with sync_playwright() as p:
         for lab, v in [('Gravida', '2'), ('Para', '1'), ('Living children', '1'), ('Abortions', '0'), ('BP systolic', '146'), ('BP diastolic', '94'), ('Weight', '64')]:
             gp.get_by_label(lab, exact=True).fill(v)
         expect(gp.get_by_text('High', exact=True)).to_be_visible()
+        gp.get_by_label('Hb', exact=True).press_sequentially('10.4')
+        expect(gp.get_by_label('Hb', exact=True)).to_have_value('10.4')
+        # Alerts and trends with today's readings
+        expect(gp.get_by_role('alert').filter(has_text='High BP 146/94')).to_be_visible()
+        expect(gp.get_by_role('alert').filter(has_text='Anaemia, Hb 10.4')).to_be_visible()
+        # Pregnancy wheel: today, then a week ahead with the keyboard
+        wheel = gp.get_by_role('slider', name='Pregnancy wheel')
+        expect(wheel).to_have_attribute('aria-valuenow', '170')
+        wheel.focus(); wheel.press('PageUp'); expect(wheel).to_have_attribute('aria-valuenow', '177'); expect(wheel).to_contain_text('25w 2d')
+        # Check-up schedule at 24 weeks: anomaly scan overdue, sugar test due now
+        sched = gp.get_by_role('list', name='Antenatal schedule')
+        expect(sched.get_by_role('listitem').filter(has_text='Anomaly scan')).to_contain_text('Overdue')
+        expect(sched.get_by_role('listitem').filter(has_text='Sugar test')).to_contain_text('Due now')
+        gp.get_by_role('button', name='Mark Anomaly scan (level 2) done').click()
+        expect(sched.get_by_role('listitem').filter(has_text='Anomaly scan')).to_contain_text('Done')
+        expect(gp.get_by_text('size of a papaya')).to_be_visible()
         gp.get_by_role('button', name='Routine antenatal check-up', exact=True).click()
         gp.get_by_role('button', name='Normal pregnancy', exact=True).click()
         gp.get_by_role('button', name='Iron + folic acid').click()
@@ -376,17 +392,58 @@ with sync_playwright() as p:
         expect(co).to_contain_text('₹700'); co.get_by_role('button', name='Mark ₹700 paid').click()
         gp.wait_for_timeout(2500)
         sess = call(gp, 'GET', 'data')['body']['session']
-        assert len(sess) == 1 and sess[0]['obs'] == {'pregnant': True, 'lmp': iso(lmp), 'g': 2, 'p': 1, 'l': 1, 'a': 0, 'bpSys': 146, 'bpDia': 94, 'weight': 64}, sess
+        assert len(sess) == 1 and sess[0]['obs'] == {'pregnant': True, 'lmp': iso(lmp), 'g': 2, 'p': 1, 'l': 1, 'a': 0, 'bpSys': 146, 'bpDia': 94, 'weight': 64, 'hb': 10.4}, sess
+        pat = [x for x in call(gp, 'GET', 'data')['body']['patient'] if x['name'] == 'Ritu Verma'][0]
+        assert pat.get('anc', {}).get('anomaly') == iso(TODAY), pat.get('anc')
         gp.reload(); expect(gp.get_by_role('heading', level=1)).to_be_visible(timeout=15000)
         gp.goto(BASE + '/#patients'); gp.get_by_text('Ritu Verma').first.click()
         expect(gp.get_by_text('24 weeks 2 days')).to_be_visible(timeout=10000)
         expect(gp.get_by_text(fmt(edd)).first).to_be_visible()
-        expect(gp.get_by_text('BP 146/94 · 64 kg')).to_be_visible()
-        gp.screenshot(path='tests/shots/type-gynae-patient.png')
+        expect(gp.get_by_text('Pregnancy journey')).to_be_visible()
+        expect(gp.get_by_role('img', name=re.compile('Blood pressure over 1'))).to_be_visible()
+        expect(gp.get_by_role('alert').filter(has_text='High BP 146/94')).to_be_visible()
+        gp.screenshot(path='tests/shots/type-gynae-patient.png', full_page=True)
+        # Baby journey link, opened on the mother's phone
+        gp.get_by_role('button', name='Baby journey').click()
+        bd = gp.get_by_role('dialog', name='Send Baby journey')
+        gc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        with gc.expect_page() as wa:
+            bd.get_by_role('button', name='Send on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
+        assert '24 weeks 2 days' in url and 'papaya' in url and 'Td injection, 2nd dose' in url, url[:400]
+        mc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); mp = mc.new_page()
+        mp.on('pageerror', lambda e: errors.append('baby: ' + str(e)))
+        mp.goto(BASE + '/?plan=' + tok)
+        expect(mp.get_by_role('heading', name='24 weeks 2 days')).to_be_visible(timeout=15000)
+        for t in ['papaya', 'Your next check-up', 'Sugar test (OGTT 75 g)', 'Due now', '110 days to go', 'Call us at once']: expect(mp.get_by_text(t, exact=False).first).to_be_visible()
+        expect(mp.get_by_role('listitem').filter(has_text='Anomaly scan')).to_contain_text('Done')
+        mp.wait_for_timeout(1200); mp.screenshot(path='tests/shots/gynae-baby.png', full_page=True)
+        mp.get_by_role('radio', name='हिंदी').or_(mp.get_by_role('button', name='हिंदी')).first.click()
+        expect(mp.get_by_text('पपीता').first).to_be_visible()
+        mc.close()
         gp.get_by_role('button', name='Start visit now').click()
         expect(gp.get_by_label('LMP')).to_have_value(iso(lmp), timeout=10000)
         expect(gp.get_by_label('Gravida', exact=True)).to_have_value('2')
         expect(gp.get_by_label('BP systolic', exact=True)).to_have_value('')
+        # Period tracker for a patient who is not pregnant
+        gp.goto(BASE + '/#patients'); gp.get_by_role('button', name='New patient').first.click()
+        nd = gp.get_by_role('dialog', name='New patient')
+        nd.get_by_label('Mobile number').press_sequentially('9812300002'); nd.get_by_label('Full name').press_sequentially('Sana Khan')
+        nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
+        gp.get_by_role('button', name='Start visit now').click()
+        expect(gp.get_by_text('Period tracker')).to_be_visible(timeout=10000)
+        gp.get_by_label('LMP').fill(iso(TODAY - datetime.timedelta(days=20)))
+        for d in (76, 48):
+            gp.get_by_label('Period start date').fill(iso(TODAY - datetime.timedelta(days=d))); gp.get_by_role('button', name='Log period start').click()
+        expect(gp.get_by_text('28 days', exact=True)).to_be_visible()
+        expect(gp.get_by_text(f'in 8 days')).to_be_visible()
+        expect(gp.get_by_text('Regular', exact=True).last).to_be_visible()
+        gp.screenshot(path='tests/shots/gynae-cycle.png', full_page=True)
+        gp.wait_for_timeout(2500)
+        pat = [x for x in call(gp, 'GET', 'data')['body']['patient'] if x['name'] == 'Sana Khan'][0]
+        assert pat.get('periods') == [iso(TODAY - datetime.timedelta(days=76)), iso(TODAY - datetime.timedelta(days=48))], pat.get('periods')
         gc.close()
 
     @step('Dental: tooth chart, treatment plan, sittings billed, X-ray mark-up, Smile plan link')

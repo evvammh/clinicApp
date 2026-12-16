@@ -178,7 +178,7 @@ export interface SessionRecord {
 }
 
 /** Gynae and antenatal details for one visit. Dates are YYYY-MM-DD. */
-export interface Obs { pregnant: boolean; lmp?: string; g?: number; p?: number; l?: number; a?: number; bpSys?: number; bpDia?: number; weight?: number; cycle?: 'Regular' | 'Irregular' }
+export interface Obs { pregnant: boolean; lmp?: string; g?: number; p?: number; l?: number; a?: number; bpSys?: number; bpDia?: number; weight?: number; hb?: number; cycle?: 'Regular' | 'Irregular' }
 
 const dayMs = 864e5
 const toUtc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))
@@ -203,6 +203,7 @@ export function obsLine(o: Obs | undefined, on: string) {
   if ([o.g, o.p, o.l, o.a].some((v) => v !== undefined)) parts.push(`G${o.g ?? 0} P${o.p ?? 0} L${o.l ?? 0} A${o.a ?? 0}`)
   if (o.bpSys && o.bpDia) parts.push(`BP ${o.bpSys}/${o.bpDia}`)
   if (o.weight) parts.push(`Wt ${o.weight} kg`)
+  if (o.hb) parts.push(`Hb ${o.hb} g/dL`)
   return parts.join(' · ')
 }
 
@@ -253,6 +254,9 @@ export interface Patient {
   teeth?: Chart
   tx?: TxStep[]
   dentition?: Dentition
+  /** Gynae: antenatal items done (id → date) and logged period start dates */
+  anc?: Record<string, string>
+  periods?: string[]
 }
 
 // ---------- Dates ----------

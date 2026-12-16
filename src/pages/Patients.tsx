@@ -10,6 +10,7 @@ import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } fr
 import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord, obsLine, pregnancyFrom } from '../lib/data'
 import { fmtDate as fmtIso, todayIst } from '../lib/plans'
 import { DentalOverview } from '../components/Dental'
+import { GynaeOverview } from '../components/Gynae'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -162,6 +163,7 @@ export function PatientProfile() {
             ) : (
               physio
                 ? <Card><CardTitle sub="Session notes and progress charts are visible to physiotherapists">Overview</CardTitle><p className="text-[14px] text-ink-2">{p.condition}{p.pkg ? ` · ${p.pkg.total - p.pkg.used} prepaid sessions left` : ''}</p></Card>
+                  : clinic.type === 'gynae' ? <div className="flex flex-col gap-5"><GynaeOverview p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} noVitals /></div>
                 : clinic.type === 'dental' ? <div className="flex flex-col gap-5"><DentalOverview p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} /></div> : <ConsultOverview p={p} visitWord={ct.visitWord} />
             )}
             {showClinical && (
@@ -272,7 +274,7 @@ function VisitBody({ s }: { s: SessionRecord }) {
   )
 }
 
-function ConsultOverview({ p, visitWord }: { p: Patient; visitWord: string }) {
+function ConsultOverview({ p, visitWord, noVitals }: { p: Patient; visitWord: string; noVitals?: boolean }) {
   const last = p.sessions[p.sessions.length - 1]
   const lastObs = [...p.sessions].reverse().find((x) => x.obs)?.obs
   const preg = lastObs?.pregnant ? pregnancyFrom(lastObs.lmp, todayIst()) : null
@@ -288,7 +290,7 @@ function ConsultOverview({ p, visitWord }: { p: Patient; visitWord: string }) {
         </div>
       )}
       <p className="text-[14px] text-ink-2">{p.condition}</p>
-      {vitals.length > 0 && (
+      {vitals.length > 0 && !noVitals && (
         <div className="mt-4">
           <div className="text-[12.5px] font-semibold text-ink-2 mb-2">BP and weight</div>
           <ul className="flex flex-col divide-y divide-line border border-line rounded-[14px] text-[13px]">
