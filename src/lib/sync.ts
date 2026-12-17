@@ -35,7 +35,7 @@ let clinicTimer: ReturnType<typeof setTimeout> | null = null
 function saveClinicNow() {
   if (clinicTimer) { clearTimeout(clinicTimer); clinicTimer = null }
   const c = useApp.getState()
-  enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, quals: c.clinic.quals, favs: c.clinic.favs, prices: c.clinic.prices, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
+  enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, quals: c.clinic.quals, favs: c.clinic.favs, prices: c.clinic.prices, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, sigV: c.clinic.sigV, qrV: c.clinic.qrV, upi: c.clinic.upi, qrOnSheet: c.clinic.qrOnSheet, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
 }
 function onLeave() { if (clinicTimer) saveClinicNow() }
 function onHidden() { if (document.visibilityState === 'hidden') onLeave() }

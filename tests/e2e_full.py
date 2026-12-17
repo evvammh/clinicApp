@@ -336,6 +336,51 @@ def main():
             pg.get_by_role('button', name='Queue').click()
             expect(pg.locator('li').get_by_role('button', name='Start', exact=True)).to_have_count(n0 - 2)
 
+        with step('Signature photo and payment QR: cleaned, saved, printed, shown at checkout', pg):
+            from PIL import Image, ImageDraw
+            import math
+            # A phone photo of a signature: off-white paper, a shadow across it, blue ink
+            im = Image.new('RGB', (900, 500), (236, 232, 222)); dr = ImageDraw.Draw(im)
+            for x in range(900): dr.line([(x, 0), (x, 500)], fill=(236 - x // 30, 232 - x // 30, 222 - x // 30))
+            pts = [(150 + t * 6, 260 + int(60 * math.sin(t / 6)) + (t % 17)) for t in range(100)]
+            dr.line(pts, fill=(30, 45, 120), width=9)
+            sigf = SHOTS.parent / 'sig-photo.jpg'; im.save(sigf, quality=85)
+            pg.evaluate("location.hash='settings'")
+            pg.get_by_label('Signature photo').set_input_files(str(sigf))
+            sig = pg.get_by_role('img', name='Your signature')
+            expect(sig).to_be_visible(timeout=15000)
+            expect(sig).to_have_attribute('src', re.compile(r'^/api/clinic/image/signature\?v=\d+'))
+            r = pg.request.get(BASE + sig.get_attribute('src'))
+            assert r.ok and r.headers['content-type'] == 'image/png', r.status
+            with open('/tmp/sig-clean.png', 'wb') as f: f.write(r.body())
+            cl = Image.open('/tmp/sig-clean.png'); assert cl.mode == 'RGBA' and cl.getpixel((2, 2))[3] == 0, (cl.mode, cl.getpixel((2, 2)))
+            assert cl.width <= 600 and cl.height < 260, cl.size  # cropped to the ink
+            upi = pg.get_by_label('UPI ID (optional)'); upi.fill('physiomitra@okhdfcbank')
+            pg.get_by_role('switch', name='Print the QR on sheets').click()
+            pg.screenshot(path=str(SHOTS / 'settings-sign-qr.png'))
+            wait_saved(pg)
+            pg.reload(); pg.evaluate("location.hash='settings'")
+            expect(pg.get_by_label('UPI ID (optional)')).to_have_value('physiomitra@okhdfcbank')
+            expect(pg.get_by_role('img', name='Your signature')).to_be_visible()
+            # On the printout and at checkout
+            pg.evaluate("location.hash='today'")
+            pg.get_by_role('region', name=re.compile('^In session now')).get_by_role('button', name=re.compile('^Continue')).first.click()
+            pg.get_by_role('radio', name='Printout').or_(pg.get_by_role('button', name='Printout')).first.click()
+            sheet = pg.get_by_label('Preview of the printed sheet')
+            expect(sheet.get_by_role('img', name="Doctor's signature")).to_be_visible()
+            expect(sheet.get_by_text('Scan to pay')).to_be_visible()
+            expect(sheet.get_by_role('img', name='UPI QR code')).to_be_visible()
+            sheet.screenshot(path=str(SHOTS / 'sheet-signed.png'))
+            dial = pg.get_by_role('slider', name='Pain today, 0 to 10'); dial.focus(); dial.press('ArrowUp')
+            pg.get_by_role('button', name=re.compile('^Dry needling')).click()  # a paid extra, so something is due
+            pg.get_by_role('button', name=re.compile('^Finish session')).click()
+            dlg = pg.get_by_role('dialog')
+            expect(dlg.get_by_text('Patient scans to pay')).to_be_visible()
+            expect(dlg.get_by_role('img', name='UPI QR code')).to_be_visible()
+            expect(dlg.get_by_text('Amount is filled in. Paying physiomitra@okhdfcbank.')).to_be_visible()
+            dlg.screenshot(path=str(SHOTS / 'checkout-qr.png'))
+            dlg.get_by_role('button', name='Close').or_(dlg.get_by_role('button', name='Cancel')).first.click()
+
         with step('Search (Ctrl K) finds a patient', pg):
             pg.keyboard.press('Control+k')
             box = pg.get_by_placeholder('Type a name, phone number, exercise or action')

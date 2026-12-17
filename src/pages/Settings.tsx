@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { TypeIcon } from '../components/Art'
+import { SignatureQrSettings } from '../components/ClinicImages'
 import { Avatar, Badge, Button, Card, CardTitle, Field, Input, Segmented, Switch } from '../components/ui'
 import { CLINIC_TYPES, STAFF, TYPE_ORDER, rupees, uidLite, type Pkg } from '../lib/data'
 import { useApp, useRole } from '../lib/store'
@@ -54,6 +55,8 @@ export function Settings() {
               <Field label="ABDM facility ID (HFR)" hint="Needed to share records with ABHA. We'll help you get one."><Input placeholder="IN2910000123" /></Field>
             </form>
           </Card>
+
+          <SignatureQrSettings />
 
           {real && <SubscriptionSettings />}
 

@@ -10,9 +10,10 @@ import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES,
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
 import { printSheet } from '../lib/print'
+import { PayQr, PrintFoot, useClinicImage } from '../components/ClinicImages'
 import { GynaeSessionExtras } from '../components/Gynae'
 import { DentalCard } from '../components/Dental'
-import { exById, useApp } from '../lib/store'
+import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
 import { openWhatsApp, reasonFor } from '../lib/util'
 
@@ -290,6 +291,7 @@ function PhysioSession() {
                 </ol>
                 {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'ये जाँचें करवाएँ' : 'Tests to get done'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
                 <div className="text-[12.5px] bg-[#fef1e2] text-[#92400e] rounded-lg px-3 py-2">{hi ? 'दर्द 5/10 से ज़्यादा हो तो व्यायाम रोकें और हमें फ़ोन करें।' : 'Stop and call us if pain goes above 5/10.'} {s.clinic.phone}</div>
+                <PrintFoot />
               </motion.article>
             )}
           </AnimatePresence>
@@ -308,6 +310,26 @@ function PhysioSession() {
         </div>
       </div>
       <Checkout />
+    </div>
+  )
+}
+
+/** At checkout with UPI: the clinic's QR, big enough to scan from across the desk. */
+function CheckoutQr({ amount, who }: { amount: number; who: string }) {
+  const s = useApp()
+  const { owner } = useRole()
+  const img = useClinicImage('payqr')
+  if (!img && !s.clinic.upi) {
+    return owner ? <button type="button" onClick={() => { s.openCheckout(false); s.go('settings') }} className="text-left text-[13px] text-accent-ink font-semibold hover:underline">Add your payment QR in Settings so patients can scan and pay</button> : null
+  }
+  return (
+    <div className="rounded-[20px] border border-line p-4 flex items-center gap-4">
+      <div className="rounded-[14px] bg-white p-2 border border-line shrink-0"><PayQr amount={amount} size={150} note={`${who.split(' ')[0]} visit`} /></div>
+      <div className="min-w-0">
+        <div className="text-[13px] text-ink-3">Patient scans to pay</div>
+        <div className="text-[26px] font-bold tracking-[-0.03em] num">{rupees(amount)}</div>
+        <div className="text-[12.5px] text-ink-3 mt-1">{img ? 'Ask them to type the amount, then show you the payment screen.' : `Amount is filled in. Paying ${s.clinic.upi}.`}</div>
+      </div>
     </div>
   )
 }
@@ -379,6 +401,7 @@ function Checkout() {
             <Segmented size="md" value={mode} onChange={setMode} options={[{ value: 'UPI', label: 'UPI' }, { value: 'Cash', label: 'Cash' }, { value: 'Card', label: 'Card' }]} />
           </div>
         )}
+        {total > 0 && mode === 'UPI' && <CheckoutQr amount={total} who={p.name} />}
         {s.mode !== 'app'
           ? <div className="text-[13px] text-ink-3 flex gap-2"><Check size={16} className="text-accent flex-none" />Receipt{physio ? ', exercise sheet' : ', prescription'} and next-{ct.visitWord} reminder go on WhatsApp to {p.phone}.</div>
           : s.whatsapp && <div className="text-[13px] text-ink-3 flex gap-2"><Check size={16} className="text-accent flex-none" />Appointment reminders go to {p.phone} on WhatsApp automatically.</div>}
@@ -594,6 +617,7 @@ function ConsultSession() {
             {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}
             {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'जाँच' : 'Investigations'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
             {d.advice.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'सलाह' : 'Advice'}</strong>{d.advice.map((a) => <div key={a}>• {adviceText(a)}</div>)}</div>}
+            <PrintFoot />
           </article>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={share}><Send size={16} />WhatsApp</Button>

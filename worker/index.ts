@@ -175,6 +175,27 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     await env.DB.prepare('UPDATE clinics SET data = ? WHERE id = ?').bind(JSON.stringify(data), s.clinicId).run()
     return json({ ok: true })
   }
+  // Clinic signature and payment QR: small images kept beside the clinic, shown on printouts and at checkout
+  const ci = p.match(/^\/api\/clinic\/image\/(signature|payqr)$/)
+  if (ci) {
+    const key = `${s.clinicId}/_clinic_${ci[1]}`
+    if (m === 'GET') {
+      const got = await env.FILES.getWithMetadata<{ type: string }>(key, 'arrayBuffer')
+      if (!got.value) return json({ error: 'Not set.' }, 404)
+      return new Response(got.value, { headers: { 'Content-Type': got.metadata?.type ?? 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' } })
+    }
+    if (!owner) return json({ error: 'Only the clinic owner can change this.' }, 403)
+    if (m === 'DELETE') { await env.FILES.delete(key); await audit(env, s, 'delete', 'clinic_image', ci[1]); return json({ ok: true }) }
+    if (m === 'PUT') {
+      const type = (req.headers.get('Content-Type') ?? '').split(';')[0]
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) return json({ error: 'Use a PNG or JPG image.' }, 415)
+      const body = await req.arrayBuffer()
+      if (!body.byteLength || body.byteLength > 400_000) return json({ error: 'Image too large (400 KB at most).' }, 413)
+      await env.FILES.put(key, body, { metadata: { type } })
+      await audit(env, s, 'update', 'clinic_image', ci[1])
+      return json({ ok: true, v: Date.now() })
+    }
+  }
   if (p === '/api/clinic' && m === 'PUT') {
     if (!owner) return json({ error: 'Only the clinic owner can change clinic settings.' }, 403)
     const body = await readJson(req)
