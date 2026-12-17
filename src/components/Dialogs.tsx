@@ -29,6 +29,10 @@ export function CommandPalette() {
       { id: 'a-pat', group: 'Go to', label: 'All patients', icon: <Users size={16} />, run: () => go('patients') },
       { id: 'a-set', group: 'Go to', label: 'Settings and packages', icon: <Settings size={16} />, run: () => go('settings') },
     ]
+    appointments.filter((a) => a.date === TODAY && a.status === 'in-session').forEach((a) => {
+      const p = patients.find((x) => x.id === a.patientId)
+      if (p) actions.unshift({ id: 'a-live-' + a.id, group: 'Actions', label: `Continue session: ${p.name}`, sub: `${a.token ?? ''} · in session`, icon: <CornerDownLeft size={16} />, run: () => { setPalette(false); startSession(a.id) } })
+    })
     const next = appointments.find((a) => a.date === TODAY && a.status === 'arrived')
     if (next) {
       const p = patients.find((x) => x.id === next.patientId)

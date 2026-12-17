@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, CalendarPlus, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarPlus, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
 import { PatientFiles } from '../components/PatientFiles'
@@ -20,6 +20,7 @@ export function Patients() {
   const { patients, appointments, go, setNewPatient, clinic } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const live = new Set(appointments.filter((a) => a.date === TODAY && a.status === 'in-session').map((a) => a.patientId))
   const physio = clinic.type === 'physio'
   const list = useMemo(() => patients.filter((p) => {
     const s = q.trim().toLowerCase()
@@ -63,7 +64,7 @@ export function Patients() {
                       <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={p.name} size={38} />
                         <div className="min-w-0"><button type="button" className="font-semibold text-left hover:underline" onClick={(e) => { e.stopPropagation(); go('patient', p.id) }}>{p.name}</button><div className="text-[12.5px] text-ink-3">{p.age} {p.sex} · {p.phone}</div></div></div></td>
                       <td className="px-3 py-3 hidden md:table-cell text-ink-2 max-w-[260px]"><div className="truncate">{reasonFor(p, clinic.type)}</div>
-                        <div className="flex gap-1 mt-1">{p.tags.slice(0, 2).map((t) => <Badge key={t}>{t}</Badge>)}{p.balance > 0 && <Badge tone="warn">Owes {rupees(p.balance)}</Badge>}</div></td>
+                        <div className="flex gap-1 mt-1">{live.has(p.id) && <Badge tone="accent">In {CLINIC_TYPES[clinic.type].visitWord}</Badge>}{p.tags.slice(0, 2).map((t) => <Badge key={t}>{t}</Badge>)}{p.balance > 0 && <Badge tone="warn">Owes {rupees(p.balance)}</Badge>}</div></td>
                       {physio && <td className="px-3 py-3 hidden lg:table-cell">{first && last && p.sessions.length > 1 ? (
                         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-good-ink"><TrendingDown size={15} />Pain {first.pain} → {last.pain}</span>
                       ) : <span className="text-[13px] text-ink-3">{p.sessions.length ? '1 session' : 'Not assessed'}</span>}</td>}
@@ -83,7 +84,7 @@ export function Patients() {
 }
 
 export function PatientProfile() {
-  const { patients, patientId, go, setBook, appointments, invoices, clinic, ai, aiPlugins, toast, startSession, packages, mode, startWalkIn, setNewPatient } = useApp()
+  const { patients, patientId, go, setBook, appointments, invoices, clinic, ai, aiPlugins, toast, startSession, markArrived, packages, mode, startWalkIn, setNewPatient } = useApp()
   const p = patients.find((x) => x.id === patientId) ?? patients[0]
   const [tab, setTab] = useState<'progress' | 'sessions' | 'billing' | 'files'>('progress')
   const { clinical } = useRole()
@@ -98,7 +99,9 @@ export function PatientProfile() {
   const pkgInfo = p.pkg ? packages.find((k) => k.id === p.pkg!.pkgId) : null
   const upcoming = appointments.filter((a) => a.patientId === p.id && a.date >= TODAY && (a.status === 'booked' || a.status === 'arrived')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const myInv = invoices.filter((i) => i.patientId === p.id)
+  const todayLive = appointments.find((a) => a.patientId === p.id && a.date === TODAY && a.status === 'in-session')
   const todayArrived = upcoming.find((a) => a.date === TODAY && a.status === 'arrived')
+  const todayBooked = upcoming.find((a) => a.date === TODAY && a.status === 'booked')
 
   return (
     <div className="flex flex-col gap-5">
@@ -113,8 +116,16 @@ export function PatientProfile() {
         <div className="flex flex-wrap gap-2">
           <a href={`tel:${p.phone.replace(/\s/g, '')}`} className="inline-flex items-center gap-2 h-11 px-4 rounded-[10px] border border-line-2 bg-surface text-sm font-semibold hover:bg-ink/[.03]"><Phone size={16} />{p.phone}</a>
           <Button onClick={() => mode === 'app' ? openWhatsApp(p.phone, `Hello ${p.name.split(' ')[0]}, this is ${clinic.name}.`) : toast(`WhatsApp opened for ${p.name.split(' ')[0]}`)}><MessageCircle size={16} />WhatsApp</Button>
-          {todayArrived
-            ? <Button variant="hero" onClick={() => startSession(todayArrived.id)}>Start {ct.visitWord}</Button>
+          {todayLive
+            ? <>
+                <span className="inline-flex items-center gap-2 h-11 px-4 rounded-[10px] bg-accent/10 text-accent-ink text-sm font-semibold"><span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-accent animate-ping" /><span className="relative w-2 h-2 rounded-full bg-accent" /></span>In {ct.visitWord}{todayLive.startedAt ? ` · ${Math.max(0, Math.floor((Date.now() - Date.parse(todayLive.startedAt)) / 60000))} min` : ''}</span>
+                {clinical && <Button variant="hero" onClick={() => startSession(todayLive.id)}>Continue {ct.visitWord}<ArrowRight size={16} /></Button>}
+              </>
+            : todayArrived || todayBooked
+            ? <>
+                {!todayArrived && <Button onClick={() => markArrived(todayBooked!.id)}><UserCheck size={16} />Arrived</Button>}
+                {clinical && <Button variant="hero" onClick={() => startSession((todayArrived ?? todayBooked)!.id)}>Start {ct.visitWord}</Button>}
+              </>
             : <>
                 <Button onClick={() => setBook({ patientId: p.id })}><CalendarPlus size={16} />Book</Button>
                 {mode === 'app' && <Button variant="hero" onClick={() => startWalkIn(p.id)}>Start {ct.visitWord} now</Button>}

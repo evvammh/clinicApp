@@ -320,6 +320,20 @@ def main():
             t1 = board.get_by_label(re.compile('minutes in session')).first.inner_text(); pg.wait_for_timeout(2100)
             assert board.get_by_label(re.compile('minutes in session')).first.inner_text() != t1, 'clock is not running'
             pg.screenshot(path=str(SHOTS / 'live-board.png'), full_page=True)
+            # Her profile agrees: in session, Continue, and no second Start
+            pg.evaluate("location.hash='patients'")
+            row = pg.get_by_role('row').filter(has_text=first)
+            expect(row.get_by_text('In session', exact=True)).to_be_visible()
+            row.get_by_role('button', name=first).click()
+            expect(pg.get_by_text(re.compile(r'^In session · \d+ min$'))).to_be_visible()
+            expect(pg.get_by_role('button', name=re.compile('^Start session'))).to_have_count(0)
+            n_appts = len(pg.request.get(BASE + '/api/data').json()['appointment'])
+            pg.get_by_role('button', name='Continue session').click()
+            expect(pg.get_by_role('heading', level=1)).to_have_text(first)
+            expect(pg.get_by_placeholder('Anything worth remembering next time')).to_have_value('On the IFT machine')
+            pg.wait_for_timeout(1500)
+            assert len(pg.request.get(BASE + '/api/data').json()['appointment']) == n_appts, 'a second appointment was made'
+            pg.get_by_role('button', name='Queue').click()
             expect(pg.locator('li').get_by_role('button', name='Start', exact=True)).to_have_count(n0 - 2)
 
         with step('Search (Ctrl K) finds a patient', pg):

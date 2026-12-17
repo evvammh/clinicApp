@@ -262,6 +262,11 @@ export const useApp = create<State>((set, get) => ({
   startWalkIn: (patientId) => {
     if (get().blocked()) return
     const s = get()
+    // Already in session, waiting, or booked for today: carry on with that appointment, never a second one
+    const order = ['in-session', 'arrived', 'booked']
+    const mine = s.appointments.filter((x) => x.patientId === patientId && x.date === TODAY && order.includes(x.status))
+      .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.time.localeCompare(b.time))[0]
+    if (mine) { get().startSession(mine.id); return }
     const now = new Date()
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
     const id = uid('a_')
