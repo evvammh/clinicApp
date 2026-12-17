@@ -290,6 +290,32 @@ def main():
             nxt = pg.get_by_label('New password (10+ characters)'); type_slow(pg, nxt, 'abcdefghij')
             expect(cur).to_have_value('abc'); expect(nxt).to_have_value('abcdefghij')
 
+        with step('Two patients in session at once, each keeps its own work', pg):
+            pg.evaluate("location.hash='today'")
+            starts = pg.locator('li').get_by_role('button', name='Start', exact=True)
+            expect(starts.first).to_be_visible(timeout=10000)
+            n0 = starts.count(); assert n0 >= 2, n0
+            starts.first.click()
+            note = pg.get_by_placeholder('Anything worth remembering next time')
+            expect(note).to_be_visible()
+            first = pg.get_by_role('heading', level=1).inner_text()
+            type_slow(pg, note, 'On the IFT machine')
+            pg.get_by_role('button', name='Queue').click()
+            pg.locator('li').get_by_role('button', name='Start', exact=True).first.click()
+            expect(pg.get_by_role('heading', level=1)).not_to_have_text(re.compile('^Good |' + re.escape(first) + '$'))
+            second = pg.get_by_role('heading', level=1).inner_text()
+            assert second != first, (first, second)
+            expect(pg.get_by_placeholder('Anything worth remembering next time')).to_have_value('')
+            tabs = pg.get_by_role('tablist', name=re.compile('Patients in')).get_by_role('tab')
+            expect(tabs).to_have_count(2)
+            pg.screenshot(path=str(SHOTS / 'two-in-session.png'))
+            tabs.filter(has_text=first.split(' ')[0]).click()
+            expect(pg.get_by_role('heading', level=1)).to_have_text(first)
+            expect(pg.get_by_placeholder('Anything worth remembering next time')).to_have_value('On the IFT machine')
+            pg.get_by_role('button', name='Queue').click()
+            expect(pg.locator('li').get_by_role('button', name=re.compile('^Continue'))).to_have_count(2)
+            expect(pg.locator('li').get_by_role('button', name='Start', exact=True)).to_have_count(n0 - 2)
+
         with step('Search (Ctrl K) finds a patient', pg):
             pg.keyboard.press('Control+k')
             box = pg.get_by_placeholder('Type a name, phone number, exercise or action')

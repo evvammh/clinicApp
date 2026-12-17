@@ -38,7 +38,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const ct = CLINIC_TYPES[clinic.type]
   const draft = useApp((s) => s.draft)
   const patients = useApp((s) => s.patients)
-  const active = draft ? patients.find((p) => p.id === draft.patientId) : null
+  const parked = useApp((s) => s.parked)
+  const startSession = useApp((s) => s.startSession)
+  const inProgress = [...(draft ? [draft] : []), ...parked].map((d) => ({ d, p: patients.find((p) => p.id === d.patientId) })).filter((x) => x.p)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,12 +75,16 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <AnimatePresence>
-            {active && view !== 'session' && (
-              <motion.button type="button" onClick={() => go('session')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
-                className="mx-3 mt-5 p-3.5 rounded-[18px] bg-ink text-on text-left flex items-center gap-3">
-                <span className="relative flex w-2.5 h-2.5"><span className="absolute inset-0 rounded-full bg-accent-2 animate-ping" /><span className="relative w-2.5 h-2.5 rounded-full bg-accent-2" /></span>
-                <span className="min-w-0"><span className="block text-[11px] font-semibold opacity-70 uppercase tracking-wide">In {ct.visitWord}</span><span className="block font-semibold text-[14px] truncate">{active.name}</span></span>
-              </motion.button>
+            {inProgress.length > 0 && view !== 'session' && (
+              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="mx-3 mt-5 p-2 rounded-[18px] bg-ink text-on flex flex-col">
+                <span className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold opacity-70 uppercase tracking-wide">In {ct.visitWord}{inProgress.length > 1 ? ` · ${inProgress.length}` : ''}</span>
+                {inProgress.map(({ d, p }) => (
+                  <button key={d.apptId} type="button" onClick={() => startSession(d.apptId)} className="px-2.5 py-2 rounded-[12px] hover:bg-white/10 text-left flex items-center gap-2.5">
+                    <span className="relative flex w-2 h-2 shrink-0"><span className="absolute inset-0 rounded-full bg-accent-2 animate-ping" /><span className="relative w-2 h-2 rounded-full bg-accent-2" /></span>
+                    <span className="font-semibold text-[14px] truncate">{p!.name}</span>
+                  </button>
+                ))}
+              </motion.div>
             )}
           </AnimatePresence>
           <div className="mt-auto p-3 flex flex-col gap-2">

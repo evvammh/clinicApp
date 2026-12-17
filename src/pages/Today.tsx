@@ -13,7 +13,7 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: soft } }
 
 export function Today() {
-  const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, draft, mode } = useApp()
+  const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, mode } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const physio = clinic.type === 'physio'
   const { desk } = useRole()
@@ -21,7 +21,8 @@ export function Today() {
   const known = new Set(patients.map((p) => p.id))
   const todays = appointments.filter((a) => a.date === TODAY && known.has(a.patientId)).sort((a, b) => a.time.localeCompare(b.time))
   const pat = (id: string) => patients.find((p) => p.id === id)!
-  const inSession = todays.find((a) => a.status === 'in-session')
+  const inSessionAll = todays.filter((a) => a.status === 'in-session')
+  const inSession = inSessionAll[0]
   const waiting = todays.filter((a) => a.status === 'arrived')
   const upcoming = todays.filter((a) => a.status === 'booked')
   const done = todays.filter((a) => a.status === 'done')
@@ -32,7 +33,8 @@ export function Today() {
   const { user } = useApp()
   const staffName = mode === 'app' && user && user.role !== 'owner' ? user.name.split(' ')[0] : null
   const firstName = clinic.doctor.replace(/^Dr\.\s*/, '').split(' ')[0]
-  const hero = inSession ?? waiting[0] ?? upcoming[0]
+  // With patients already in session, the next one waiting is what needs starting
+  const hero = (inSessionAll.length && waiting[0]) || inSession || waiting[0] || upcoming[0]
   const heroP = hero ? pat(hero.patientId) : null
   const prepaid = patients.reduce((s, p) => s + (p.pkg ? p.pkg.total - p.pkg.used : 0), 0)
 
@@ -77,9 +79,9 @@ export function Today() {
                 <span className="ml-auto inline-flex items-center gap-2 h-12 px-5 rounded-[15px] bg-white/20 font-semibold text-[15px]">{hero.status === 'in-session' ? 'With the physio' : 'Waiting for the physio'}</span>
               ) : (
               <button type="button"
-                onClick={() => hero.status === 'in-session' ? go('session') : hero.status === 'arrived' ? startSession(hero.id) : markArrived(hero.id)}
+                onClick={() => hero.status === 'in-session' || hero.status === 'arrived' ? startSession(hero.id) : markArrived(hero.id)}
                 className="ml-auto inline-flex items-center gap-2 h-12 px-5 rounded-[15px] bg-white text-[#0e1815] font-semibold text-[15px] shadow-pop hover:scale-[1.02] active:scale-[.98] transition-transform">
-                {hero.status === 'in-session' && draft ? 'Continue' : hero.status === 'arrived' ? <><Play size={16} />Start {ct.visitWord}</> : <><UserCheck size={16} />Mark arrived</>}<ArrowRight size={16} />
+                {hero.status === 'in-session' ? 'Continue' : hero.status === 'arrived' ? <><Play size={16} />Start {ct.visitWord}</> : <><UserCheck size={16} />Mark arrived</>}<ArrowRight size={16} />
               </button>
               )}
             </div>
@@ -114,10 +116,10 @@ export function Today() {
       <div className="grid xl:grid-cols-[minmax(0,1fr)_370px] gap-6 items-start">
         <motion.div variants={item}>
           <Card pad={false}>
-            <div className="px-6 pt-6 pb-2"><CardTitle sub={`${waiting.length} waiting · ${upcoming.length} still to come`}>Queue</CardTitle></div>
+            <div className="px-6 pt-6 pb-2"><CardTitle sub={`${inSessionAll.length ? `${inSessionAll.length} in ${physio ? 'session' : 'visit'} · ` : ''}${waiting.length} waiting · ${upcoming.length} still to come`}>Queue</CardTitle></div>
             <ul className="px-3 pb-3 flex flex-col gap-1">
               <AnimatePresence initial={false}>
-                {[...waiting, ...upcoming].map((a) => (
+                {[...inSessionAll, ...waiting, ...upcoming].map((a) => (
                   <QueueRow key={a.id} a={a} highlight={a.id === hero?.id} onStart={desk ? undefined : () => startSession(a.id)} onArrive={() => markArrived(a.id)} onOpen={() => go('patient', a.patientId)} />
                 ))}
               </AnimatePresence>
@@ -275,6 +277,7 @@ function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment;
       </span>
       <span className="ml-auto flex gap-2">
         {a.status === 'arrived' && onStart && <Button size="sm" variant={highlight ? 'hero' : 'secondary'} onClick={onStart}><Play size={14} />Start</Button>}
+        {a.status === 'in-session' && onStart && <Button size="sm" variant="secondary" onClick={onStart}>Continue<ArrowRight size={14} /></Button>}
         {a.status === 'booked' && onArrive && <Button size="sm" onClick={onArrive}><UserCheck size={14} />Arrived</Button>}
       </span>
     </motion.li>

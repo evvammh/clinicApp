@@ -22,15 +22,41 @@ const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 �
 export function Session() {
   const { draft, clinic } = useApp()
   if (!draft) return null
-  return clinic.type === 'physio' ? <PhysioSession /> : <ConsultSession />
+  // A fresh screen for each patient in session, so nothing carries over when switching
+  return clinic.type === 'physio' ? <PhysioSession key={draft.apptId} /> : <ConsultSession key={draft.apptId} />
 }
 
-function useElapsed() {
-  const [start] = useState(() => Date.now())
+function useElapsed(started?: number) {
+  const [start] = useState(() => started ?? Date.now())
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const s = Math.floor((now - start) / 1000)
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** Patients in session at the same time: one tap switches, each keeps its own work. */
+function InSession() {
+  const { draft, parked, patients, startSession, clinic } = useApp()
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
+  if (!parked.length) return null
+  const all = [draft!, ...parked].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={`Patients in ${CLINIC_TYPES[clinic.type].visitWord}`}>
+      {all.map((d) => {
+        const p = patients.find((x) => x.id === d.patientId)
+        if (!p) return null
+        const on = d.apptId === draft!.apptId
+        const min = d.startedAt ? Math.max(0, Math.floor((now - d.startedAt) / 60000)) : null
+        return (
+          <button key={d.apptId} type="button" role="tab" aria-selected={on} onClick={() => !on && startSession(d.apptId)}
+            className={`h-8 pl-1 pr-3 rounded-full inline-flex items-center gap-2 text-[13px] font-semibold border transition-colors ${on ? 'bg-ink text-on border-ink' : 'bg-surface border-line-2 text-ink-2 hover:border-accent'}`}>
+            <Avatar name={p.name} size={24} />{p.name.split(' ')[0]}{min !== null && <span className={`font-medium ${on ? 'opacity-70' : 'text-ink-4'}`}>{min} min</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 function PatientStrip() {
@@ -38,11 +64,14 @@ function PatientStrip() {
   const p = patients.find((x) => x.id === draft!.patientId)!
   const a = appointments.find((x) => x.id === draft!.apptId)
   const physio = clinic.type === 'physio'
-  const elapsed = useElapsed()
+  const elapsed = useElapsed(draft!.startedAt)
   const pkgDone = p.pkg ? (p.pkg.used + 1) / p.pkg.total : 0
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" onClick={() => go('today')} className="self-start inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-3 hover:text-ink"><ArrowLeft size={15} />Queue</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => go('today')} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-3 hover:text-ink mr-2"><ArrowLeft size={15} />Queue</button>
+        <InSession />
+      </div>
       <motion.div layoutId={`patient-card-${p.id}`} transition={soft} className="relative overflow-hidden bg-surface border border-line rounded-[26px] shadow-card p-5 sm:p-6 flex flex-wrap items-center gap-5">
         <div className="absolute inset-y-0 left-0 w-1.5 grad" />
         {physio && p.pkg ? (

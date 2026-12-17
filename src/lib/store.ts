@@ -20,6 +20,8 @@ export interface ReminderRow { appointment_id: string; status: string; sent_at: 
 
 export interface Draft {
   apptId: string
+  /** When this visit started; several can be in progress at once */
+  startedAt?: number
   patientId: string
   region: Region
   pain: number | null
@@ -89,6 +91,8 @@ interface State {
   appointments: Appointment[]
   invoices: Invoice[]
   draft: Draft | null
+  /** Other visits in progress, kept with their work while the doctor sees this one */
+  parked: Draft[]
   checkoutOpen: boolean
   paletteOpen: boolean
   bookOpen: { date?: string; time?: string; patientId?: string } | null
@@ -224,7 +228,7 @@ export const useApp = create<State>((set, get) => ({
     try { await api('logout', { method: 'POST' }) } catch { /* signed out locally anyway */ }
     stopSync(true)
     try { localStorage.removeItem('sahaj.lastUser') } catch { /* ignore */ }
-    set({ mode: 'login', user: null, plan: null, patients: [], appointments: [], invoices: [], draft: null, patientId: null })
+    set({ mode: 'login', user: null, plan: null, patients: [], appointments: [], invoices: [], draft: null, parked: [], patientId: null })
   },
   setPassword: async (current, next) => {
     try {
@@ -246,6 +250,7 @@ export const useApp = create<State>((set, get) => ({
       appointments: s.appointments.filter((a) => !isSample(a.patientId)),
       invoices: s.invoices.filter((i) => !isSample(i.patientId)),
       draft: s.draft && isSample(s.draft.patientId) ? null : s.draft,
+      parked: s.parked.filter((d) => !isSample(d.patientId)),
       patientId: null,
     })
     for (const p of gone) { for (const r of p.sessions) enqueueDelete('session', r.id); enqueueDelete('patient', p.id) }
@@ -276,6 +281,7 @@ export const useApp = create<State>((set, get) => ({
   appointments: APPOINTMENTS,
   invoices: INVOICES,
   draft: null,
+  parked: [],
   checkoutOpen: false,
   paletteOpen: false,
   bookOpen: null,
@@ -306,7 +312,7 @@ export const useApp = create<State>((set, get) => ({
     const ct = CLINIC_TYPES[t]
     const clinic = { ...get().clinic, type: t, name: ct.clinicName, doctor: ct.doctor }
     applyTheme(t)
-    set({ clinic, draft: null, fee: ct.fee })
+    set({ clinic, draft: null, parked: [], fee: ct.fee })
     writeStored(clinic)
   },
   rememberFav: (kind, value) => {
@@ -350,15 +356,19 @@ export const useApp = create<State>((set, get) => ({
     const a = s.appointments.find((x) => x.id === apptId)
     if (!a) return
     const p = s.patients.find((x) => x.id === a.patientId)!
+    // Several patients can be in session at once: keep the current visit aside, or pick up one already started
+    if (s.draft?.apptId === apptId) { set({ patientId: p.id }); get().go('session'); return }
+    const resume = s.parked.find((d) => d.apptId === apptId)
+    const parked = [...s.parked.filter((d) => d.apptId !== apptId), ...(s.draft ? [s.draft] : [])]
     const last = p.sessions[p.sessions.length - 1]
-    const draft: Draft = {
-      apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
+    const draft: Draft = resume ?? {
+      startedAt: Date.now(), apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
       modalities: last?.modalities ?? [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false,
       complaints: [], dx: '', meds: [], investigations: [], advice: [],
     }
     set({
-      draft, patientId: p.id, checkoutOpen: false,
-      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session' } : x.status === 'in-session' ? { ...x, status: 'arrived' } : x)),
+      draft, parked, patientId: p.id, checkoutOpen: false,
+      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session' } : x)),
     })
     get().go('session')
   },
@@ -479,7 +489,7 @@ async function enterApp(me: Me) {
     whatsapp: !!me.whatsapp,
     plan: me.plan ?? null,
     files: data.file ?? [], reminders: Object.fromEntries((data.reminders ?? []).map((r) => [r.appointment_id, r])),
-    patientId: (a.patients.find((p) => p.id === 'sample_meena') ?? a.patients[0])?.id ?? null, draft: null, offline: false,
+    patientId: (a.patients.find((p) => p.id === 'sample_meena') ?? a.patients[0])?.id ?? null, draft: null, parked: [], offline: false,
   })
   startSync(me.user.id)
   const v = viewFromHash()
