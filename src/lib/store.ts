@@ -361,14 +361,15 @@ export const useApp = create<State>((set, get) => ({
     const resume = s.parked.find((d) => d.apptId === apptId)
     const parked = [...s.parked.filter((d) => d.apptId !== apptId), ...(s.draft ? [s.draft] : [])]
     const last = p.sessions[p.sessions.length - 1]
+    const began = a.startedAt ?? new Date().toISOString()
     const draft: Draft = resume ?? {
-      startedAt: Date.now(), apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
+      startedAt: Date.parse(began), apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
       modalities: last?.modalities ?? [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false,
       complaints: [], dx: '', meds: [], investigations: [], advice: [],
     }
     set({
       draft, parked, patientId: p.id, checkoutOpen: false,
-      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session' } : x)),
+      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session', startedAt: began } : x)),
     })
     get().go('session')
   },

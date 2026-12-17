@@ -314,6 +314,12 @@ def main():
             expect(pg.get_by_placeholder('Anything worth remembering next time')).to_have_value('On the IFT machine')
             pg.get_by_role('button', name='Queue').click()
             expect(pg.locator('li').get_by_role('button', name=re.compile('^Continue'))).to_have_count(2)
+            board = pg.get_by_role('region', name=re.compile('^In session now'))
+            expect(board).to_contain_text('In session now · 2')
+            expect(board.get_by_role('button', name=re.compile('^Continue'))).to_have_count(2)
+            t1 = board.get_by_label(re.compile('minutes in session')).first.inner_text(); pg.wait_for_timeout(2100)
+            assert board.get_by_label(re.compile('minutes in session')).first.inner_text() != t1, 'clock is not running'
+            pg.screenshot(path=str(SHOTS / 'live-board.png'), full_page=True)
             expect(pg.locator('li').get_by_role('button', name='Start', exact=True)).to_have_count(n0 - 2)
 
         with step('Search (Ctrl K) finds a patient', pg):

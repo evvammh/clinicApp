@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, CalendarPlus, ChevronRight, Clock, Package, Play, UserCheck, UserPlus, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Timer, CalendarPlus, ChevronRight, Clock, Package, Play, UserCheck, UserPlus, Wallet } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Empty, Ring, Sparkline, soft } from '../components/ui'
@@ -34,7 +34,8 @@ export function Today() {
   const staffName = mode === 'app' && user && user.role !== 'owner' ? user.name.split(' ')[0] : null
   const firstName = clinic.doctor.replace(/^Dr\.\s*/, '').split(' ')[0]
   // With patients already in session, the next one waiting is what needs starting
-  const hero = (inSessionAll.length && waiting[0]) || inSession || waiting[0] || upcoming[0]
+  // In-session patients have their own live board above, so the big card shows who is next
+  const hero = waiting[0] ?? upcoming[0] ?? (inSessionAll.length ? undefined : inSession)
   const heroP = hero ? pat(hero.patientId) : null
   const prepaid = patients.reduce((s, p) => s + (p.pkg ? p.pkg.total - p.pkg.used : 0), 0)
 
@@ -53,6 +54,8 @@ export function Today() {
       </motion.div>
 
       <motion.div variants={item}><SampleBanner /></motion.div>
+
+      {inSessionAll.length > 0 && <motion.div variants={item}><LiveBoard list={inSessionAll} desk={desk} onOpen={(a) => startSession(a.id)} /></motion.div>}
 
       {/* bento */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -89,7 +92,7 @@ export function Today() {
         ) : (
           <motion.div variants={item} className="col-span-2 row-span-2"><Card className="h-full flex items-center justify-center">{patients.length === 0
             ? (mode === 'app' ? <Welcome name={firstName} clinic={clinic.name} onAdd={() => setNewPatient(true)} /> : <Empty icon={<UserPlus size={24} />} title="Add your first patient" sub="Then start a session straight away, or book one for later." action={<Button variant="hero" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} />)
-            : <Empty icon={<UserCheck size={24} />} title={todays.length ? 'Queue is clear' : 'Nothing booked today'} sub={todays.length ? 'Everyone booked for today has been seen.' : 'Walk-in? Open the patient and tap Start session now.'} action={<div className="flex gap-2 justify-center"><Button onClick={() => go('patients')}>Find patient</Button><Button variant="primary" onClick={() => setBook({})}>Book</Button></div>} />}</Card></motion.div>
+            : <Empty icon={<UserCheck size={24} />} title={inSessionAll.length ? 'Nobody waiting' : todays.length ? 'Queue is clear' : 'Nothing booked today'} sub={inSessionAll.length ? `${inSessionAll.length} in ${physio ? 'session' : 'visit'} above. A walk-in? Open the patient and start.` : todays.length ? 'Everyone booked for today has been seen.' : 'Walk-in? Open the patient and tap Start session now.'} action={<div className="flex gap-2 justify-center"><Button onClick={() => go('patients')}>Find patient</Button><Button variant="primary" onClick={() => setBook({})}>Book</Button></div>} />}</Card></motion.div>
         )}
         <Tile label={physio ? 'Sessions done' : 'Visits done'}>
           <div className="flex items-center justify-between">
@@ -268,7 +271,9 @@ function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment;
           <span className="block text-[12.5px] text-ink-3 truncate">{reasonFor(p, clinic.type)}{physio && p.pkg ? ` · ${a.status === 'done' ? p.pkg.used : p.pkg.used + 1} of ${p.pkg.total}` : ''}</span>
         </span>
       </button>
-      <span className="hidden md:flex items-center gap-1.5 text-[12.5px] text-ink-3 w-[64px] num"><Clock size={13} />{a.time}</span>
+      {a.status === 'in-session' && a.startedAt
+        ? <span className="hidden md:flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-ink w-[64px] num" title={`Started ${a.time}`}><Timer size={13} /><Running since={a.startedAt} short /></span>
+        : <span className="hidden md:flex items-center gap-1.5 text-[12.5px] text-ink-3 w-[64px] num"><Clock size={13} />{a.time}</span>}
       <span className="w-[92px] hidden sm:block">
         {a.status === 'arrived' && <Badge tone="warn">Waiting</Badge>}
         {a.status === 'booked' && <Badge>{a.kind}</Badge>}
@@ -281,5 +286,77 @@ function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment;
         {a.status === 'booked' && onArrive && <Button size="sm" onClick={onArrive}><UserCheck size={14} />Arrived</Button>}
       </span>
     </motion.li>
+  )
+}
+
+/** Ticks every second; one timer for the whole page. */
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
+  return now
+}
+const clock = (sec: number) => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`
+}
+function Running({ since, short }: { since: string; short?: boolean }) {
+  const now = useNow(short ? 15000 : 1000)
+  const sec = Math.max(0, Math.floor((now - Date.parse(since)) / 1000))
+  return <>{short ? `${Math.floor(sec / 60)} min` : clock(sec)}</>
+}
+
+/** Everyone in session right now, each with a running clock against the booked length. */
+function LiveBoard({ list, desk, onOpen }: { list: Appointment[]; desk: boolean; onOpen: (a: Appointment) => void }) {
+  const { patients, clinic } = useApp()
+  const now = useNow()
+  const physio = clinic.type === 'physio'
+  const word = CLINIC_TYPES[clinic.type].visitWord
+  const sorted = [...list].sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
+  return (
+    <section aria-label={`In ${word} now`}>
+      <div className="flex items-center gap-2 mb-3 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-2">
+        <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-accent animate-ping" /><span className="relative w-2 h-2 rounded-full bg-accent" /></span>
+        In {word} now · {list.length}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] gap-4">
+        <AnimatePresence initial={false}>
+          {sorted.map((a) => {
+            const p = patients.find((x) => x.id === a.patientId)
+            if (!p) return null
+            const sec = a.startedAt ? Math.max(0, Math.floor((now - Date.parse(a.startedAt)) / 1000)) : 0
+            const planned = (a.mins || 30) * 60
+            const over = a.startedAt && sec > planned
+            const pct = Math.min(1, sec / planned)
+            return (
+              <motion.div key={a.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
+                className={`relative overflow-hidden rounded-[24px] p-5 flex flex-col gap-4 shadow-card border ${over ? 'bg-warn-bg/60 border-[rgb(var(--warn-dot)/.35)]' : 'bg-surface border-line'}`}>
+                <div className="absolute inset-y-0 left-0 w-1.5 grad" />
+                <div className="flex items-start gap-3">
+                  <Avatar name={p.name} size={44} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2"><span className="text-[17px] font-bold tracking-[-0.02em] truncate">{p.name}</span>{a.token && <Badge tone="accent">{a.token}</Badge>}</div>
+                    <div className="text-[13px] text-ink-3 truncate">{reasonFor(p, clinic.type)}</div>
+                  </div>
+                  {p.precaution && <span title={p.precaution} className="text-warn-ink"><AlertTriangle size={17} /></span>}
+                </div>
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <div className={`text-[34px] font-bold leading-none tracking-[-0.04em] num ${over ? 'text-warn-ink' : ''}`} aria-label={`${Math.floor(sec / 60)} minutes in ${word}`}>{a.startedAt ? clock(sec) : '--:--'}</div>
+                    <div className="text-[12.5px] text-ink-3 mt-1">{over ? `${Math.floor((sec - planned) / 60)} min over the ${a.mins || 30} booked` : `of ${a.mins || 30} min · started ${a.startedAt ? new Date(a.startedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : a.time}`}</div>
+                  </div>
+                  {desk
+                    ? <span className="text-[12.5px] font-semibold text-ink-3">With the {physio ? 'physio' : 'doctor'}</span>
+                    : <Button size="sm" variant="primary" onClick={() => onOpen(a)}>Continue<ArrowRight size={14} /></Button>}
+                </div>
+                <div className="h-1.5 rounded-full bg-ink/[.07] overflow-hidden" aria-hidden="true">
+                  <div className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${over ? 'bg-[rgb(var(--warn-dot))]' : 'grad'}`} style={{ width: `${pct * 100}%` }} />
+                </div>
+                {physio && p.pkg && <div className="-mt-2 text-[12px] text-ink-3">Session {p.pkg.used + 1} of {p.pkg.total}</div>}
+              </motion.div>
+            )
+          })}
+        </AnimatePresence>
+      </div>
+    </section>
   )
 }
