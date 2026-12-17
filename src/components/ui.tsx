@@ -216,7 +216,7 @@ export function AnimatedNumber({ value, format = (n) => Math.round(n).toLocaleSt
 }
 
 /** Circular progress with a gradient stroke. */
-export function Ring({ value, size = 56, stroke = 6, children, track = 'rgb(var(--ink) / .08)' }: { value: number; size?: number; stroke?: number; children?: ReactNode; track?: string }) {
+export function Ring({ value, size = 56, stroke = 6, children, track = 'rgb(var(--ink) / .08)', color }: { value: number; size?: number; stroke?: number; children?: ReactNode; track?: string; color?: string }) {
   const id = useId().replace(/:/g, '')
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
@@ -225,7 +225,7 @@ export function Ring({ value, size = 56, stroke = 6, children, track = 'rgb(var(
       <svg width={size} height={size} className="-rotate-90 absolute inset-0" aria-hidden="true">
         <defs><linearGradient id={`rg${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="rgb(var(--accent))" /><stop offset="1" stopColor="rgb(var(--accent-2))" /></linearGradient></defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#rg${id})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c}
+        <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color ?? `url(#rg${id})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c}
           initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - Math.max(0, Math.min(1, value))) }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }} />
       </svg>
       <span className="relative">{children}</span>

@@ -313,9 +313,9 @@ def main():
             expect(pg.get_by_role('heading', level=1)).to_have_text(first)
             expect(pg.get_by_placeholder('Anything worth remembering next time')).to_have_value('On the IFT machine')
             pg.get_by_role('button', name='Queue').click()
-            expect(pg.locator('li').get_by_role('button', name=re.compile('^Continue'))).to_have_count(2)
+            expect(pg.locator('li').get_by_role('button', name=re.compile('^Continue'))).to_have_count(4)  # 2 on the Now panel, 2 in the queue
             board = pg.get_by_role('region', name=re.compile('^In session now'))
-            expect(board).to_contain_text('In session now · 2')
+            expect(board).to_contain_text('In session now2')
             expect(board.get_by_role('button', name=re.compile('^Continue'))).to_have_count(2)
             t1 = board.get_by_label(re.compile('minutes in session')).first.inner_text(); pg.wait_for_timeout(2100)
             assert board.get_by_label(re.compile('minutes in session')).first.inner_text() != t1, 'clock is not running'
