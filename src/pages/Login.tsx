@@ -1,86 +1,13 @@
 import { ArrowBigUp, ArrowRight, Check, Eye, EyeOff, Lock, MessageCircle, ShieldCheck, WifiOff } from 'lucide-react'
-import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { Logo, TypeIcon } from '../components/Art'
-import { MouthChart } from '../components/ToothChart'
+import { SHOW } from '../components/SpecialtyDemos'
 import { Aurora } from '../components/Shell'
-import { Button, Field, Input, Ring } from '../components/ui'
-import { CLINIC_TYPES, TYPE_ORDER, type ClinicTypeKey } from '../lib/data'
-import type { Chart } from '../lib/dental'
+import { Button, Field, Input } from '../components/ui'
+import { CLINIC_TYPES, TYPE_ORDER } from '../lib/data'
 import { useApp } from '../lib/store'
 import { whatsappUrl, withDr } from '../lib/util'
-
-/** A goniometer that measures by itself (physiotherapy card on the sign-in page). */
-function LiveGoniometer() {
-  const deg = useMotionValue(10)
-  const [shown, setShown] = useState(10)
-  useEffect(() => {
-    const c = animate(deg, [10, 118, 64, 132, 10], { duration: 9, repeat: Infinity, ease: 'easeInOut' })
-    const off = deg.on('change', (v) => setShown(Math.round(v)))
-    return () => { c.stop(); off() }
-  }, [deg])
-  const R = 120, CX = 170, CY = 40
-  const x = useTransform(deg, (d) => CX + R * Math.cos((d * Math.PI) / 180))
-  const y = useTransform(deg, (d) => CY + R * Math.sin((d * Math.PI) / 180))
-  const arcPath = useTransform(deg, (d) => { const r = 52; const ex = CX + r * Math.cos((d * Math.PI) / 180), ey = CY + r * Math.sin((d * Math.PI) / 180); return `M${CX + r} ${CY} A${r} ${r} 0 0 1 ${ex} ${ey}` })
-  const ticks = Array.from({ length: 19 }, (_, i) => i * 10)
-  return (
-    <div className="relative">
-      <svg viewBox="0 0 340 180" className="w-full" aria-hidden="true">
-        <path d={`M${CX - R - 8} ${CY} A${R + 8} ${R + 8} 0 0 0 ${CX + R + 8} ${CY}`} fill="rgb(var(--accent) / .06)" stroke="rgb(var(--accent) / .3)" />
-        {ticks.map((t) => {
-          const a = (t * Math.PI) / 180, big = t % 30 === 0
-          return <line key={t} x1={CX + (R + 8) * Math.cos(a)} y1={CY + (R + 8) * Math.sin(a)} x2={CX + (R - (big ? 4 : 0)) * Math.cos(a)} y2={CY + (R - (big ? 4 : 0)) * Math.sin(a)} stroke="rgb(var(--ink))" strokeOpacity={big ? 0.5 : 0.22} strokeWidth={big ? 1.5 : 1} />
-        })}
-        <rect x={CX - R} y={CY - 10} width={R} height="20" rx="10" fill="rgb(var(--ink) / .12)" />
-        <motion.path d={arcPath} fill="none" stroke="rgb(var(--accent))" strokeWidth="8" strokeLinecap="round" opacity=".55" />
-        <motion.line x1={CX} y1={CY} x2={x} y2={y} stroke="rgb(var(--accent))" strokeWidth="18" strokeLinecap="round" />
-        <circle cx={CX} cy={CY} r="13" fill="white" stroke="rgb(var(--accent))" strokeWidth="3" />
-        <motion.circle cx={x} cy={y} r="11" fill="white" stroke="rgb(var(--accent))" strokeWidth="3" />
-      </svg>
-      <div className="absolute right-1 bottom-0 text-right">
-        <div className="text-[44px] font-bold leading-none tracking-[-0.05em] num">{shown}°</div>
-        <div className="text-[12px] text-[#62706b] font-medium">knee flexion · live</div>
-      </div>
-    </div>
-  )
-}
-
-const DEMO_TEETH: Chart = { 36: { c: 'caries', s: ['O', 'D'] }, 37: { c: 'caries', s: ['O'] }, 46: { c: 'rct' }, 26: { c: 'crown' }, 48: { c: 'extract' }, 15: { c: 'filled', s: ['O'] } }
-
-function PregnancyCard() {
-  return (
-    <div className="flex items-center gap-5 py-2">
-      <Ring value={170 / 280} size={132} stroke={12}><div className="text-center leading-tight"><div className="text-[26px] font-bold num">24w</div><div className="text-[12px] text-[#62706b]">2 days</div></div></Ring>
-      <div className="flex flex-col gap-2 text-[14px]">
-        <div><div className="text-[12px] text-[#62706b]">EDD</div><div className="text-[19px] font-bold">3 Apr 2027</div></div>
-        <div className="text-[#3c4a45]">2nd trimester · G2 P1 L1 A0</div>
-        <div className="flex gap-1.5"><span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[rgb(var(--accent)/.1)] text-[rgb(var(--accent-ink))]">BP 118/76</span><span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[rgb(var(--accent)/.1)] text-[rgb(var(--accent-ink))]">Wt 64 kg</span></div>
-      </div>
-    </div>
-  )
-}
-
-function RxCard() {
-  const lines = [['Paracetamol 650 mg', '1-0-1 · 3 days · After food'], ['Azithromycin 500 mg', '1-0-0 · 3 days']]
-  return (
-    <div className="flex flex-col gap-2.5 py-1">
-      <div className="flex justify-between border-b-2 border-[rgb(var(--accent))] pb-2 text-[12.5px]"><b>Dr. Anil Kumar</b><span className="text-[#62706b]">Fever, sore throat · Viral fever</span></div>
-      <div className="font-serif italic text-[26px] text-[rgb(var(--accent))] leading-none">℞</div>
-      {lines.map(([a, b], i) => (
-        <motion.div key={a} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.35 + i * 0.45 }} className="text-[13.5px]"><b>{i + 1}. {a}</b><div className="text-[#3c4a45]">{b}</div></motion.div>
-      ))}
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.4 }} className="text-[12.5px] text-[#3c4a45]"><b>Investigations:</b> CBC, Dengue NS1</motion.div>
-    </div>
-  )
-}
-
-const SHOW: { type: ClinicTypeKey; title: string; body: () => React.ReactNode }[] = [
-  { type: 'physio', title: 'Range of motion, measured', body: () => <LiveGoniometer /> },
-  { type: 'dental', title: 'Tooth chart and Smile plan', body: () => <MouthChart chart={DEMO_TEETH} dentition="adult" planned={['36', '37']} glowOrder={['36', '37']} label="Example tooth chart" /> },
-  { type: 'gynae', title: 'Pregnancy dated from the LMP', body: () => <PregnancyCard /> },
-  { type: 'general', title: 'Prescriptions in seconds', body: () => <RxCard /> },
-]
 
 /** Brand panel: one card per specialty. The active tab fills as a timer; hover or focus pauses it. */
 function Showcase() {
@@ -138,21 +65,31 @@ function Mark({ light }: { light?: boolean }) {
   )
 }
 
+const DEVA = "'Noto Sans Devanagari', system-ui, sans-serif"
+const PhoneDemo = lazy(() => import('../components/LoginDemo'))
+
 function Frame({ children }: { children: React.ReactNode }) {
+  const intro = (
+    <>
+      <div className="flex items-center gap-3"><Mark light /><span className="font-bold text-[22px] tracking-[-0.03em]">sahaj</span></div>
+      <div>
+        <h1 className="text-[56px] xl:text-[44px] 2xl:text-[54px] font-bold tracking-[-0.05em] leading-[0.95] [text-wrap:balance]">Your clinic,<br />made simple.</h1>
+        <p className="mt-4 text-[16.5px] xl:text-[15.5px] 2xl:text-[16.5px] text-white/85 max-w-[460px]"><span lang="hi" style={{ fontFamily: DEVA }}>सहज</span> means simple. Visits, prescriptions, bills and reminders on one calm screen, for clinics across India.</p>
+        <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-white/95">
+          {FACTS.map((f) => <li key={f} className="flex items-center gap-2"><Check size={16} strokeWidth={2.6} />{f}</li>)}
+        </ul>
+      </div>
+    </>
+  )
   return (
-    <div className="min-h-full grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] relative grain">
-      {/* Large screens: the brand panel. The name, written as it is meant, is the picture. */}
-      <section className="relative overflow-hidden grad text-white px-12 py-12 hidden lg:flex flex-col gap-10 min-h-screen">
-        <span aria-hidden="true" lang="hi" className="absolute -right-8 top-[-0.06em] text-[min(19vw,300px)] font-extrabold leading-none tracking-[-0.02em] text-white/[.12] select-none pointer-events-none" style={{ fontFamily: "'Noto Sans Devanagari', system-ui, sans-serif" }}>सहज</span>
-        <div className="relative flex items-center gap-3"><Mark light /><span className="font-bold text-[22px] tracking-[-0.03em]">sahaj</span></div>
-        <div className="relative">
-          <h1 className="text-[60px] font-bold tracking-[-0.05em] leading-[0.95] [text-wrap:balance]">Your clinic,<br />made simple.</h1>
-          <p className="mt-4 text-[17px] text-white/85 max-w-[460px]"><span lang="hi" style={{ fontFamily: "'Noto Sans Devanagari', system-ui, sans-serif" }}>सहज</span> means simple. Visits, prescriptions, bills and reminders on one calm screen, for clinics across India.</p>
-          <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[14px] font-semibold text-white/95">
-            {FACTS.map((f) => <li key={f} className="flex items-center gap-2"><Check size={16} strokeWidth={2.6} />{f}</li>)}
-          </ul>
+    <div className="min-h-full grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] relative grain">
+      {/* Large screens: the brand panel. The name, written as it is meant, is part of the picture. */}
+      <section className="relative overflow-hidden grad text-white px-12 py-10 xl:py-8 hidden lg:flex flex-col min-h-screen">
+        <span aria-hidden="true" lang="hi" className="absolute -left-6 xl:left-auto xl:-right-10 bottom-[-0.12em] text-[min(19vw,300px)] font-extrabold leading-none tracking-[-0.02em] text-white/[.10] select-none pointer-events-none" style={{ fontFamily: DEVA }}>सहज</span>
+        <div className="relative hidden xl:flex flex-1">
+          <Suspense fallback={<div className="flex flex-col gap-8">{intro}</div>}><PhoneDemo intro={intro} /></Suspense>
         </div>
-        <div className="relative mt-auto"><Showcase /></div>
+        <div className="relative xl:hidden flex flex-col gap-10 flex-1">{intro}<div className="mt-auto"><Showcase /></div></div>
       </section>
       <section className="relative flex flex-col min-h-screen lg:min-h-0">
         <Aurora />
@@ -163,7 +100,7 @@ function Frame({ children }: { children: React.ReactNode }) {
         </div>
         {/* Phones: what Sahaj does, after the form */}
         <div className="lg:hidden relative z-10 mx-4 mb-6 rounded-[28px] grad text-white p-5 overflow-hidden">
-          <span aria-hidden="true" lang="hi" className="absolute -right-3 -top-8 text-[150px] font-extrabold leading-none text-white/[.1] select-none pointer-events-none" style={{ fontFamily: "'Noto Sans Devanagari', system-ui, sans-serif" }}>सहज</span>
+          <span aria-hidden="true" lang="hi" className="absolute -right-3 -top-8 text-[150px] font-extrabold leading-none text-white/[.1] select-none pointer-events-none" style={{ fontFamily: DEVA }}>सहज</span>
           <h2 className="relative text-[22px] font-bold tracking-[-0.03em] leading-tight">One calm screen for your clinic</h2>
           <p className="relative mt-1 mb-4 text-[14px] text-white/85">{FACTS.join(' · ')}</p>
           <div className="relative"><Showcase /></div>
@@ -174,6 +111,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 }
 
 const LAST_EMAIL = 'sahaj.lastEmail'
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
 const readLast = () => { try { return localStorage.getItem(LAST_EMAIL) ?? '' } catch { return '' } }
 
 /** Sahaj's own WhatsApp number (from the admin's payment settings), for password help and demos. */
@@ -219,7 +157,7 @@ export function Login() {
   return (
     <Frame>
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-        <h2 className="text-[32px] font-bold tracking-[-0.04em] leading-tight">{remembered ? 'Welcome back' : 'Sign in to your clinic'}</h2>
+        <h2 className="text-[32px] font-bold tracking-[-0.04em] leading-tight">{remembered ? greeting() : 'Sign in to your clinic'}</h2>
         <p className="text-[15px] text-ink-3 mt-1.5">{remembered ? 'Your password, and you are in.' : 'Use the email and password Sahaj gave you.'}</p>
         <motion.form key={shake} onSubmit={submit} className="mt-7 flex flex-col gap-4" animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : undefined} transition={{ duration: 0.4 }} noValidate>
           {remembered ? (

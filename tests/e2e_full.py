@@ -480,7 +480,7 @@ def main():
             pg.locator('aside').get_by_role('button', name='Sign out').click()
             expect(pg.get_by_role('button', name='Sign in')).to_be_visible()
             # Back again: the email is remembered and the cursor is in the password box
-            expect(pg.get_by_role('heading', name='Welcome back')).to_be_visible()
+            expect(pg.get_by_role('heading', name=re.compile('^Good (morning|afternoon|evening)$'))).to_be_visible()
             expect(pg.get_by_text('owner@test.dev', exact=True)).to_be_visible()
             expect(pg.get_by_label('Password', exact=True)).to_be_focused()
             pg.screenshot(path=str(SHOTS / 'login-returning.png'))
