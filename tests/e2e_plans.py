@@ -22,6 +22,9 @@ def step(name):
 
 def sign_in(page, email, pw, new_pw=None):
     page.goto(BASE + '/')
+    expect(page.get_by_role('button', name='Sign in')).to_be_visible()
+    if page.get_by_role('button', name='Not you?').is_visible():  # this browser signed in before
+        page.get_by_role('button', name='Not you?').click()
     page.get_by_label('Email').fill(email)
     page.get_by_label('Password', exact=True).fill(pw)
     page.get_by_role('button', name='Sign in').click()

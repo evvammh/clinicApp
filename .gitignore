@@ -27,3 +27,4 @@ dist-ssr
 .dev.vars
 
 tests/shots/
+tests/sig-photo.jpg

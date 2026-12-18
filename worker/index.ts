@@ -47,6 +47,13 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/health') return json({ ok: true, version: API_VERSION })
   if (p === '/api/login' && m === 'POST') return login(req, env)
+  // Who to message from the sign-in page (forgot password, book a demo): only a name and phone
+  if (p === '/api/public/contact' && m === 'GET') {
+    const r = await env.DB.prepare(`SELECT value FROM app_settings WHERE key = 'payee'`).first<{ value: string }>()
+    const v = r ? (JSON.parse(r.value) as { name?: string; phone?: string }) : {}
+    const phone = String(v.phone ?? '').replace(/[^\d+]/g, '').slice(0, 16)
+    return new Response(JSON.stringify({ name: String(v.name ?? 'Sahaj').slice(0, 60), phone }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } })
+  }
   if (p === '/api/logout' && m === 'POST') return logout(req, env)
 
   // Public: a patient's own exercise plan, opened from the WhatsApp link
