@@ -122,6 +122,7 @@ interface State {
   setPlugin: (k: keyof State['aiPlugins'], v: boolean) => void
 
   markArrived: (apptId: string) => void
+  closeLeftover: (apptId: string) => void
   startSession: (apptId: string) => void
   updateDraft: (p: Partial<Draft>) => void
   addExercise: (id: string) => void
@@ -352,6 +353,12 @@ export const useApp = create<State>((set, get) => ({
   setNewPatient: (o) => { if (o && get().blocked()) return; set({ newPatientOpen: o }) },
   setPlugin: (k, v) => set({ aiPlugins: { ...get().aiPlugins, [k]: v } }),
 
+  // A visit left open (or a patient left waiting) on an earlier day: take it off the lists without recording a visit
+  closeLeftover: (apptId) => {
+    const s = get()
+    set({ appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'done', closed: true } : x)), parked: s.parked.filter((d) => d.apptId !== apptId), draft: s.draft?.apptId === apptId ? null : s.draft })
+    bump(get, set)
+  },
   markArrived: (apptId) => {
     set({ appointments: get().appointments.map((a) => (a.id === apptId ? { ...a, status: 'arrived' } : a)) })
     bump(get, set)
@@ -368,7 +375,7 @@ export const useApp = create<State>((set, get) => ({
     const resume = s.parked.find((d) => d.apptId === apptId)
     const parked = [...s.parked.filter((d) => d.apptId !== apptId), ...(s.draft ? [s.draft] : [])]
     const last = p.sessions[p.sessions.length - 1]
-    const began = a.startedAt ?? new Date().toISOString()
+    const began = (a.date === TODAY && a.startedAt) || new Date().toISOString()
     const draft: Draft = resume ?? {
       startedAt: Date.parse(began), apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
       modalities: last?.modalities ?? [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false,
@@ -376,7 +383,8 @@ export const useApp = create<State>((set, get) => ({
     }
     set({
       draft, parked, patientId: p.id, checkoutOpen: false,
-      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session', startedAt: began } : x)),
+      // A visit left from an earlier day moves to today when it is picked up again
+      appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'in-session', startedAt: began, ...(x.date < TODAY ? { date: TODAY } : {}) } : x)),
     })
     get().go('session')
   },

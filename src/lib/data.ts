@@ -361,7 +361,7 @@ export const PATIENTS: Patient[] = [
 // ---------- Appointments ----------
 
 export type ApptStatus = 'booked' | 'arrived' | 'in-session' | 'done' | 'no-show'
-export interface Appointment { id: string; patientId: string; date: string; time: string; mins: number; kind: 'Session' | 'Assessment' | 'Review'; status: ApptStatus; token?: string; room?: string; reminded?: string; /** when the session began, for the live timer on every device */ startedAt?: string }
+export interface Appointment { id: string; patientId: string; date: string; time: string; mins: number; kind: 'Session' | 'Assessment' | 'Review'; status: ApptStatus; token?: string; room?: string; reminded?: string; /** when the session began, for the live timer on every device */ startedAt?: string; /** a visit left open on an earlier day and closed without recording it */ closed?: boolean }
 
 const slots: [number, string, string, Appointment['kind'], ApptStatus, number][] = [
   // dayOffset, time, patient, kind, status, mins

@@ -13,7 +13,7 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: soft } }
 
 export function Today() {
-  const { appointments, patients, invoices, clinic, startSession, markArrived, setBook, setNewPatient, go, mode } = useApp()
+  const { appointments, patients, invoices, clinic, startSession, markArrived, closeLeftover, setBook, setNewPatient, go, mode } = useApp()
   const ct = CLINIC_TYPES[clinic.type]
   const physio = clinic.type === 'physio'
   const { desk } = useRole()
@@ -29,6 +29,8 @@ export function Today() {
   const dues = invoices.filter((i) => i.status === 'due' && known.has(i.patientId))
   const endingPkgs = patients.filter((p) => p.pkg && p.pkg.total - p.pkg.used <= 2 && p.pkg.used < p.pkg.total)
   const noShows = appointments.filter((a) => a.status === 'no-show' && known.has(a.patientId))
+  // Visits started, or patients checked in, on an earlier day and never finished
+  const leftovers = appointments.filter((a) => a.date < TODAY && (a.status === 'in-session' || a.status === 'arrived') && known.has(a.patientId)).sort((a, b) => b.date.localeCompare(a.date))
   const { user } = useApp()
   const staffName = mode === 'app' && user && user.role !== 'owner' ? user.name.split(' ')[0] : null
   const firstName = clinic.doctor.replace(/^Dr\.\s*/, '').split(' ')[0]
@@ -109,10 +111,11 @@ export function Today() {
           <Card>
             <CardTitle sub="One tap each">Needs attention</CardTitle>
             <ul className="flex flex-col gap-1 -mx-2">
+              {leftovers.map((a) => <Leftover key={a.id} a={a} name={pat(a.patientId).name} canFinish={!desk} onFinish={() => startSession(a.id)} onClose={() => closeLeftover(a.id)} />)}
               {endingPkgs.map((p) => <Attention key={p.id} icon={<Package size={17} />} title={`${p.name}: ${p.pkg!.total - p.pkg!.used} session${p.pkg!.total - p.pkg!.used > 1 ? 's' : ''} left`} sub="Offer to renew the package" onClick={() => go('patient', p.id)} />)}
               {dues.map((i) => <Attention key={i.id} tone="warn" icon={<Wallet size={17} />} title={`${pat(i.patientId).name} owes ${rupees(i.total)}`} sub={`From ${fmtDate(i.date)} · ${i.id}`} onClick={() => go('billing')} />)}
               {noShows.map((a) => <Attention key={a.id} tone="warn" icon={<AlertTriangle size={17} />} title={`${pat(a.patientId).name} missed ${fmtDate(a.date, { weekday: 'short' })}`} sub="Rebook and send a reminder" onClick={() => setBook({ patientId: a.patientId })} />)}
-              {endingPkgs.length + dues.length + noShows.length + patients.filter((p) => p.sessions.length && !appointments.some((a) => a.patientId === p.id && a.date >= TODAY)).length === 0 && (
+              {leftovers.length + endingPkgs.length + dues.length + noShows.length + patients.filter((p) => p.sessions.length && !appointments.some((a) => a.patientId === p.id && a.date >= TODAY)).length === 0 && (
                 <li className="px-2 py-3 text-[13.5px] text-ink-3">All clear. Nothing needs you right now.</li>
               )}
               {patients.filter((p) => p.sessions.length && !appointments.some((a) => a.patientId === p.id && a.date >= TODAY)).slice(0, 2).map((p) => (
@@ -211,6 +214,27 @@ function DayRibbon({ list }: { list: Appointment[] }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A visit from an earlier day that was never finished: finish it now, or close it. */
+function Leftover({ a, name, canFinish, onFinish, onClose }: { a: Appointment; name: string; canFinish: boolean; onFinish: () => void; onClose: () => void }) {
+  const { clinic } = useApp()
+  const word = CLINIC_TYPES[clinic.type].visitWord
+  const day = fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'short' })
+  const started = a.status === 'in-session'
+  return (
+    <li className="flex items-center gap-3 p-2.5 rounded-[16px] bg-warn-bg/50">
+      <span className="w-10 h-10 rounded-[13px] flex items-center justify-center flex-none bg-warn-bg text-warn-ink"><Timer size={17} /></span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[13.5px] font-semibold">{started ? `${name}'s ${word} on ${day} wasn't finished` : `${name} checked in on ${day} but wasn't seen`}</span>
+        <span className="block text-[12px] text-ink-3">{started ? `Finish it to record the ${word} and bill, or close it` : `Start the ${word} now, or close it`}</span>
+        <span className="flex gap-2 mt-2">
+          {canFinish && <Button size="sm" variant="primary" onClick={onFinish}>{started ? `Finish ${word}` : `Start ${word}`}</Button>}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label={`Close ${name}'s ${word} from ${day}`}>Close</Button>
+        </span>
+      </span>
+    </li>
   )
 }
 
