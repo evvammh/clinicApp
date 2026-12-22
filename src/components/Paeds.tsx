@@ -81,9 +81,12 @@ export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
   const pinG = pin ? growthOf(ind, p.sex, Math.round(pin.m * 30.4375), pin.v) : null
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-2">
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold leading-tight">{IND[ind].label} <span className="font-normal text-ink-3">({IND[ind].unit})</span></h3>
+          <div className="text-[12.5px] text-ink-3 mt-0.5">{/^f/i.test(p.sex) ? 'Girls' : 'Boys'}, birth to {toM === 24 ? '2 years' : '5 years'} · WHO standard{lastG ? <> · latest <b className="text-ink font-semibold">{last!.v} {IND[ind].unit}</b>, {pctText(lastG.pct)}</> : null}</div>
+        </div>
         <Segmented value={ind} onChange={setInd} options={(['wfa', 'lhfa', 'hcfa'] as Indicator[]).map((k) => ({ value: k, label: IND[k].short }))} />
-        {lastG && <span className="text-[12.5px] text-ink-3">Latest: <b className="text-ink font-semibold">{last!.v} {IND[ind].unit}</b> · {pctText(lastG.pct)}</span>}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${IND[ind].label} chart, ${/^f/i.test(p.sex) ? 'girls' : 'boys'}, with ${pts.length} measurement${pts.length === 1 ? '' : 's'}`}>
         <rect x={pl} y={pt} width={W - pl - pr} height={H - pt - pb} fill="rgb(var(--accent) / .035)" rx={6} />
@@ -103,7 +106,6 @@ export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
         {/* larger tap targets: tap or hover a point to read it */}
         {pts.map((x, i) => <circle key={`h${i}`} cx={X(x.m)} cy={Yv(x.v)} r={14} fill="transparent" className="cursor-pointer focus:outline-none" tabIndex={0} role="button"
           aria-label={`${fmt(x.date)}: ${x.v} ${IND[ind].unit}`} onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} />)}
-        <text x={pl} y={H - 1} fontSize="9.5" fill="rgb(var(--ink-4))">WHO Child Growth Standards · {/^f/i.test(p.sex) ? 'girls' : 'boys'}</text>
       </svg>
     </div>
   )

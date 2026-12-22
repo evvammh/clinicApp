@@ -466,7 +466,8 @@ with sync_playwright() as p:
         chart = kp.get_by_role('img', name=re.compile('Weight for age chart'))
         expect(chart.locator('text').filter(has_text=re.compile(r'^8\.4 kg · \d+(\.\d)?\w\w percentile$'))).to_have_count(1)
         expect(chart.locator('text').filter(has_text='Normal')).to_have_count(1)
-        chart.scroll_into_view_if_needed(); chart.screenshot(path='tests/shots/growth-pin.png')
+        chart.scroll_into_view_if_needed(); expect(kp.get_by_role('heading', name='Weight for age (kg)')).to_be_visible()
+        chart.locator('xpath=ancestor::div[1]').screenshot(path='tests/shots/growth-pin.png')
         kp.get_by_role('radio', name='Head').or_(kp.get_by_role('button', name='Head', exact=True)).first.click()
         expect(kp.get_by_role('img', name=re.compile('Head circumference for age chart'))).to_be_visible()
         # Vaccines: earlier doses overdue, MMR 1 due now
