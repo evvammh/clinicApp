@@ -12,6 +12,7 @@ import { fmtDate as fmtIso, todayIst } from '../lib/plans'
 import { DentalOverview } from '../components/Dental'
 import { GynaeOverview } from '../components/Gynae'
 import { ChronicTrends, ConditionsCard } from '../components/Chronic'
+import { GrowthChart, VaxCard } from '../components/Paeds'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 
@@ -175,7 +176,8 @@ export function PatientProfile() {
             ) : (
               physio
                 ? <Card><CardTitle sub="Session notes and progress charts are visible to physiotherapists">Overview</CardTitle><p className="text-[14px] text-ink-2">{p.condition}{p.pkg ? ` · ${p.pkg.total - p.pkg.used} prepaid sessions left` : ''}</p></Card>
-                  : clinic.type === 'general' ? <div className="flex flex-col gap-5"><ConditionsCard p={p} /><ChronicTrends p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} /></div>
+                  : clinic.type === 'paeds' ? <div className="flex flex-col gap-5">{p.dob ? <><Card><CardTitle sub="WHO Child Growth Standards">Growth</CardTitle><GrowthChart p={p} /></Card><VaxCard p={p} /></> : null}<ConsultOverview p={p} visitWord={ct.visitWord} /></div>
+  : clinic.type === 'general' ? <div className="flex flex-col gap-5"><ConditionsCard p={p} /><ChronicTrends p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} /></div>
   : clinic.type === 'gynae' ? <div className="flex flex-col gap-5"><GynaeOverview p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} noVitals /></div>
                 : clinic.type === 'dental' ? <div className="flex flex-col gap-5"><DentalOverview p={p} /><ConsultOverview p={p} visitWord={ct.visitWord} /></div> : <ConsultOverview p={p} visitWord={ct.visitWord} />
             )}

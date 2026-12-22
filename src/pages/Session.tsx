@@ -14,6 +14,8 @@ import { PayQr, PrintFoot, useClinicImage } from '../components/ClinicImages'
 import { GynaeSessionExtras } from '../components/Gynae'
 import { ChronicTrends, ConditionsCard, HealthShare, RepeatRx, Timetable, VitalsCard, timetableText, vitalsLine } from '../components/Chronic'
 import { lastHeight } from '../lib/chronic'
+import { DoseCalc, PaedsCard, VaxCard } from '../components/Paeds'
+import { ageDays, ageText } from '../lib/paeds'
 import { DentalCard } from '../components/Dental'
 import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
@@ -533,7 +535,7 @@ function ConsultSession() {
 
   const share = () => {
     if (s.mode !== 'app') { s.toast('Prescription sent on WhatsApp'); return }
-    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText, vitals: vitalsLine(d.vit, lastHeight(p.sessions)), timetable: s.clinic.type === 'general' }))
+    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText, vitals: vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds'), timetable: s.clinic.type === 'general' || s.clinic.type === 'paeds' }))
   }
 
   return (
@@ -544,6 +546,7 @@ function ConsultSession() {
         <div className="flex flex-col gap-5">
           {s.clinic.type === 'gynae' && <><GynaeCard p={p} /><GynaeSessionExtras p={p} /></>}
           {s.clinic.type === 'general' && <><ConditionsCard p={p} /><VitalsCard p={p} /><ChronicTrends p={p} current={d.vit} /></>}
+          {s.clinic.type === 'paeds' && <><PaedsCard p={p} /><VaxCard p={p} /></>}
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
@@ -556,6 +559,7 @@ function ConsultSession() {
           </Card>
           <Card>
             <CardTitle sub="Tap a favourite, or type any medicine" right={<RepeatRx p={p} />}>Medicines</CardTitle>
+            {s.clinic.type === 'paeds' && <DoseCalc weight={d.vit?.weight} ageDaysNow={p.dob ? ageDays(p.dob, todayIst()) : null} onAdd={addMed} />}
             <div className="flex flex-wrap gap-2 mb-4">{favMeds.map((m) => {
               const added = d.meds.some((x) => x.name === m.name)
               return <button key={m.name} type="button" disabled={added} onClick={() => addMed({ ...m })} className={clsx('h-9 px-3 rounded-[10px] text-[13px] font-medium border inline-flex items-center gap-1.5', added ? 'bg-accent/10 border-transparent text-accent-ink' : 'bg-surface-2 border-line-2 hover:border-accent')}>{added ? <Check size={14} /> : <Plus size={14} />}{m.name}</button>
@@ -613,13 +617,13 @@ function ConsultSession() {
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
             {d.obs && obsLine(d.obs, todayIst()) && <div className="text-[12px] text-[#3c4a45] -mt-1">{obsLine(d.obs, todayIst())}</div>}
-            {vitalsLine(d.vit, lastHeight(p.sessions)) && <div className="text-[12px] text-[#3c4a45] -mt-1">{vitalsLine(d.vit, lastHeight(p.sessions))}</div>}
+            {vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds') && <div className="text-[12px] text-[#3c4a45] -mt-1">{p.dob && s.clinic.type === 'paeds' ? `Age ${ageText(ageDays(p.dob, todayIst()))} · ` : ''}{vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds')}</div>}
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
             {s.clinic.type === 'dental' && sittingsToday(p.tx, d.txDone).length > 0 && <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'आज का इलाज' : 'Treatment today'}:</strong> {sittingsToday(p.tx, d.txDone).map((l) => l.label).join('; ')}</div>}
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
             {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
             {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}
-            {s.clinic.type === 'general' && d.meds.length > 0 && <div><div className="text-[12.5px] font-semibold mb-0.5">{hi ? 'कब लेनी है' : 'When to take'}</div><Timetable meds={d.meds} lang={hi ? 'hi' : 'en'} print /></div>}
+            {(s.clinic.type === 'general' || s.clinic.type === 'paeds') && d.meds.length > 0 && <div><div className="text-[12.5px] font-semibold mb-0.5">{hi ? 'कब लेनी है' : 'When to take'}</div><Timetable meds={d.meds} lang={hi ? 'hi' : 'en'} print /></div>}
             {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'जाँच' : 'Investigations'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
             {d.advice.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'सलाह' : 'Advice'}</strong>{d.advice.map((a) => <div key={a}>• {adviceText(a)}</div>)}</div>}
             <PrintFoot />

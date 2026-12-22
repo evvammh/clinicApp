@@ -226,9 +226,9 @@ export function HealthShare({ p, meds, vit }: { p: Patient; meds: Med[]; vit?: V
 }
 
 /** One line of today's readings for the printout and WhatsApp. */
-export function vitalsLine(v?: Vitals, height?: number) {
+export function vitalsLine(v?: Vitals, height?: number, child = false) {
   if (!v) return ''
-  const b = bmiOf(v.weight, v.height ?? height)
+  const b = child ? null : bmiOf(v.weight, v.height ?? height)
   return [v.bpSys && v.bpDia ? `BP ${v.bpSys}/${v.bpDia}` : '', v.pulse ? `Pulse ${v.pulse}` : '', v.temp ? `Temp ${v.temp}°F` : '', v.spo2 ? `SpO₂ ${v.spo2}%` : '',
-    v.fbs ? `FBS ${v.fbs}` : '', v.ppbs ? `PPBS ${v.ppbs}` : '', v.rbs ? `RBS ${v.rbs}` : '', v.hba1c ? `HbA1c ${v.hba1c}%` : '', v.weight ? `Wt ${v.weight} kg` : '', b ? `BMI ${b.v}` : ''].filter(Boolean).join(' · ')
+    v.fbs ? `FBS ${v.fbs}` : '', v.ppbs ? `PPBS ${v.ppbs}` : '', v.rbs ? `RBS ${v.rbs}` : '', v.hba1c ? `HbA1c ${v.hba1c}%` : '', v.weight ? `Wt ${v.weight} kg` : '', child && v.height ? `Ht ${v.height} cm` : '', v.hc ? `HC ${v.hc} cm` : '', b ? `BMI ${b.v}` : ''].filter(Boolean).join(' · ')
 }

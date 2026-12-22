@@ -271,6 +271,9 @@ export interface Patient {
   anc?: Record<string, string>
   /** Family doctor: long-term conditions (Diabetes, High BP …) */
   conditions?: string[]
+  /** Paediatrics: date of birth, and vaccines given (id → date) */
+  dob?: string
+  vax?: Record<string, string>
   periods?: string[]
 }
 

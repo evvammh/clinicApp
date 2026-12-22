@@ -428,6 +428,67 @@ with sync_playwright() as p:
         expect(mp.get_by_text('आज की दवाइयाँ')).to_be_visible()
         mc.close(); fc.close()
 
+    @step('Paediatrics: age, WHO growth percentiles and chart, IAP vaccines, dose by weight')
+    def _():
+        admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        admin.get_by_role('button', name='New clinic').click()
+        dlg = admin.get_by_role('dialog', name='New clinic')
+        dlg.get_by_label('Clinic name').fill('Little Steps Child Clinic')
+        dlg.get_by_label('Clinic type').select_option('paeds')
+        dlg.get_by_label("Doctor's name").fill('Anjali Rao')
+        dlg.get_by_label('Login email').fill('peds@test.dev')
+        dlg.get_by_role('button', name='Create clinic and login').click()
+        done = admin.get_by_role('dialog', name='Clinic created'); temp = done.locator('.font-mono').inner_text().strip()
+        done.get_by_role('button', name='Done').click()
+        kc = b.new_context(viewport={'width': 1280, 'height': 900}); kp = kc.new_page()
+        kp.on('pageerror', lambda e: errors.append('peds: ' + str(e)))
+        kc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        sign_in(kp, 'peds@test.dev', temp, 'peds-pass-2026')
+        expect(kp.get_by_role('heading', level=1)).to_contain_text('Dr. Anjali', timeout=15000)
+        kp.goto(BASE + '/#patients'); kp.get_by_role('button', name='New patient').first.click()
+        nd = kp.get_by_role('dialog', name='New patient')
+        nd.get_by_label('Mobile number').press_sequentially('9812300021'); nd.get_by_label('Full name').press_sequentially('Aarav Sharma')
+        nd.get_by_role('radio', name='Male').or_(nd.get_by_role('button', name='Male', exact=True)).first.click()
+        nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
+        kp.get_by_role('button', name='Start visit now').click()
+        dob = TODAY - datetime.timedelta(days=300)
+        kp.get_by_label('Date of birth').fill(iso(dob))
+        expect(kp.get_by_text('9 months 26 days old')).to_be_visible(timeout=10000)
+        kp.get_by_label('Weight', exact=True).press_sequentially('8.4'); kp.get_by_label('Length or height').fill('70'); kp.get_by_label('Head circumference').fill('44')
+        kp.get_by_label('Temperature', exact=True).press_sequentially('101')
+        expect(kp.locator('label').filter(has_text='Temperature').get_by_text('Fever', exact=True)).to_be_visible()
+        expect(kp.get_by_text(re.compile(r'percentile$')).first).to_be_visible()
+        expect(kp.get_by_role('img', name=re.compile('Weight for age chart, boys, with 1 measurement'))).to_be_visible()
+        kp.get_by_role('radio', name='Head').or_(kp.get_by_role('button', name='Head', exact=True)).first.click()
+        expect(kp.get_by_role('img', name=re.compile('Head circumference for age chart'))).to_be_visible()
+        # Vaccines: earlier doses overdue, MMR 1 due now
+        sched = kp.get_by_role('list', name='Vaccine schedule')
+        expect(sched.get_by_role('button', name='MMR 1: due')).to_be_visible()
+        expect(sched.get_by_role('button', name='BCG: overdue')).to_be_visible()
+        kp.get_by_role('button', name='Already given elsewhere? Mark them').click()
+        expect(sched.get_by_role('button', name='BCG: given')).to_have_count(0)  # given doses before now fold away
+        sched.get_by_role('button', name='MMR 1: due').click()
+        expect(sched.get_by_role('button', name=re.compile('^MMR 1: given on'))).to_be_visible()
+        with kc.expect_page() as wa:
+            kp.get_by_role('button', name='Remind').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        assert "Aarav's next vaccines" in url and 'Hep A 1' in url, url[:300]
+        # Dose by weight: paracetamol syrup 250 mg/5 mL at 8.4 kg = 126 mg = 2.5 mL
+        expect(kp.get_by_role('status').filter(has_text='mL')).to_contain_text('2.5 mL = 126 mg per dose')
+        kp.get_by_role('button', name='Add this dose to the prescription').click()
+        rx = kp.get_by_role('article', name='Prescription')
+        for t in ['Age 9 months 26 days', 'Wt 8.4 kg', 'Ht 70 cm', 'HC 44 cm', 'Temp 101°F', 'Paracetamol syrup 250 mg/5 mL — 2.5 mL (126 mg)', 'When to take']: expect(rx).to_contain_text(t)
+        kp.screenshot(path='tests/shots/type-paeds-visit.png', full_page=True)
+        kp.get_by_role('button', name='Finish visit and bill').click()
+        kp.get_by_role('dialog', name=re.compile('^Finish visit')).get_by_role('button', name=re.compile('^Mark ₹')).click()
+        kp.wait_for_timeout(2500)
+        data = call(kp, 'GET', 'data')['body']
+        pat = [x for x in data['patient'] if x['name'] == 'Aarav Sharma'][0]
+        assert pat['dob'] == iso(dob) and pat['vax']['mmr1'] == iso(TODAY) and pat['vax']['bcg'] == 'before', (pat.get('dob'), pat.get('vax'))
+        assert data['session'][0]['vit'] == {'weight': 8.4, 'height': 70, 'hc': 44, 'temp': 101}, data['session'][0]['vit']
+        kc.close()
+
     @step('Gynaecology: pregnancy dating, wheel, check-up schedule, alerts, trends, Baby journey link, period tracker')
     def _():
         admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)

@@ -3,7 +3,7 @@
 import type { Med, SessionRecord } from './data'
 
 /** One visit's readings. Temperature in °F, sugars in mg/dL, height in cm. */
-export interface Vitals { bpSys?: number; bpDia?: number; pulse?: number; temp?: number; spo2?: number; fbs?: number; ppbs?: number; rbs?: number; hba1c?: number; weight?: number; height?: number }
+export interface Vitals { bpSys?: number; bpDia?: number; pulse?: number; temp?: number; spo2?: number; fbs?: number; ppbs?: number; rbs?: number; hba1c?: number; weight?: number; height?: number; /** head circumference, cm (children) */ hc?: number }
 export interface Flag { tone: 'bad' | 'warn'; text: string }
 
 /** BMI with the cut-offs used for Indian adults (overweight from 23, obese from 25). */
