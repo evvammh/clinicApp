@@ -224,8 +224,8 @@ function BabyShare({ open, onClose, p, lmp }: { open: boolean; onClose: () => vo
 }
 
 // ---------------- Trends and alerts ----------------
-interface Series { key: string; label: string; values: (number | undefined)[]; strong?: boolean }
-function TrendChart({ title, unit, dates, series, limits, domain, foot }: { title: string; unit: string; dates: string[]; series: Series[]; limits?: { y: number; label: string }[]; domain: [number, number]; foot?: string }) {
+interface Series { key: string; label: string; values: (number | undefined)[]; strong?: boolean; /** a point at or above this is flagged; defaults to the chart's limits */ over?: number }
+export function TrendChart({ title, unit, dates, series, limits, domain, foot }: { title: string; unit: string; dates: string[]; series: Series[]; limits?: { y: number; label: string }[]; domain: [number, number]; foot?: string }) {
   const Wd = 300, H = 120, padL = 30, padR = 30, padT = 12, padB = 20
   const [lo0, hi0] = domain
   const all = series.flatMap((x) => x.values.filter((v): v is number => v !== undefined))
@@ -243,7 +243,7 @@ function TrendChart({ title, unit, dates, series, limits, domain, foot }: { titl
       </div>
       <svg viewBox={`0 0 ${Wd} ${H}`} className="w-full mt-1" role="img" aria-label={`${title} over ${n} visits`}>
         {ticks.map((t) => <g key={t}><line x1={padL} x2={Wd - padR} y1={Y(t)} y2={Y(t)} stroke="rgb(var(--ink) / .06)" /><text x={padL - 6} y={Y(t) + 3.5} textAnchor="end" fontSize="9.5" fill="rgb(var(--ink-4))">{t}</text></g>)}
-        {limits?.map((l) => <g key={l.label}><line x1={padL} x2={Wd - padR} y1={Y(l.y)} y2={Y(l.y)} stroke="rgb(var(--bad-dot))" strokeDasharray="4 3" strokeWidth={1.2} opacity={0.7} /><text x={Wd - padR + 4} y={Y(l.y) + 3.5} fontSize="9.5" fill="rgb(var(--bad-ink))">{l.label}</text></g>)}
+        {limits?.map((l) => <g key={l.label}><line x1={padL} x2={Wd - padR} y1={Y(l.y)} y2={Y(l.y)} stroke="rgb(var(--bad-dot))" strokeDasharray="4 3" strokeWidth={1.2} opacity={0.7} /><text x={padL + 3} y={Y(l.y) - 3} fontSize="9" fill="rgb(var(--bad-ink))" opacity={0.85}>{l.label === 'low' ? 'low' : l.y}</text></g>)}
         {series.map((sr) => {
           const pts = sr.values.map((v, i) => (v === undefined ? null : [X(i), Y(v), v, i] as const)).filter(Boolean) as (readonly [number, number, number, number])[]
           const col = sr.strong === false ? 'rgb(var(--accent) / .55)' : 'rgb(var(--accent))'
@@ -251,7 +251,7 @@ function TrendChart({ title, unit, dates, series, limits, domain, foot }: { titl
             <g key={sr.key}>
               {pts.length > 1 && <path d={pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')} fill="none" stroke={col} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
               {pts.map(([x, y, v, i]) => {
-                const over = limits?.some((l) => v >= l.y && l.label !== 'low') || limits?.some((l) => l.label === 'low' && v < l.y)
+                const over = sr.over !== undefined ? v >= sr.over : limits?.some((l) => v >= l.y && l.label !== 'low') || limits?.some((l) => l.label === 'low' && v < l.y)
                 return <circle key={i} cx={x} cy={y} r={4} fill={over ? 'rgb(var(--bad-dot))' : col} stroke="rgb(var(--surface))" strokeWidth={2}><title>{`${fmtShort(dates[i])}: ${sr.label} ${v} ${unit}`}</title></circle>
               })}
               {series.length > 1 && pts.length > 0 && <text x={pts[pts.length - 1][0] + 7} y={pts[pts.length - 1][1] + 3.5} fontSize="9.5" fill="rgb(var(--ink-3))">{sr.label}</text>}
@@ -296,7 +296,7 @@ export function VitalsTrends({ p, current, pregnant }: { p: Patient; current?: O
         <AlertList series={series} pregnant={pregnant} />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
           {bp.length > 0 && <TrendChart title="Blood pressure" unit="mmHg" dates={bp.map((x) => x.date)} domain={[60, 150]} limits={[{ y: 140, label: '140' }, { y: 90, label: '90' }]}
-            series={[{ key: 's', label: 'Sys', values: bp.map((x) => x.sys) }, { key: 'd', label: 'Dia', values: bp.map((x) => x.dia), strong: false }]} />}
+            series={[{ key: 's', label: 'Sys', values: bp.map((x) => x.sys), over: 140 }, { key: 'd', label: 'Dia', values: bp.map((x) => x.dia), strong: false, over: 90 }]} />}
           {wt.length > 0 && <TrendChart title="Weight" unit="kg" dates={wt.map((x) => x.date)} domain={[Math.min(...wt.map((x) => x.weight!)) - 2, Math.max(...wt.map((x) => x.weight!)) + 2]}
             series={[{ key: 'w', label: 'Weight', values: wt.map((x) => x.weight) }]}
             foot={gain !== null ? `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} kg since ${fmtShort(wt[0].date)}` : undefined} />}

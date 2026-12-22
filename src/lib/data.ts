@@ -1,3 +1,4 @@
+import type { Vitals } from './chronic'
 import type { Chart, Dentition, TxStep } from './dental'
 // Sample data for the front-end prototype. No backend yet: everything lives here and in the store.
 
@@ -183,6 +184,8 @@ export interface SessionRecord {
   advice?: string[]
   /** Gynaecology & obstetrics */
   obs?: Obs
+  /** Family doctor: readings taken at this visit */
+  vit?: Vitals
   /** Dental: treatment sittings done in this visit */
   txDone?: { label: string; amount: number }[]
 }
@@ -266,6 +269,8 @@ export interface Patient {
   dentition?: Dentition
   /** Gynae: antenatal items done (id → date) and logged period start dates */
   anc?: Record<string, string>
+  /** Family doctor: long-term conditions (Diabetes, High BP …) */
+  conditions?: string[]
   periods?: string[]
 }
 

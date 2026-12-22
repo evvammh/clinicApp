@@ -9,6 +9,7 @@ import { NEXT_HI } from '../lib/plan'
 import { applyMode, applyTheme } from '../lib/store'
 import { SmilePlan, type SmileData } from './SmilePlan'
 import { BabyJourney, type BabyData } from './BabyJourney'
+import { MyHealth, type HealthData } from './MyHealth'
 
 interface Plan { first: string; clinic: string; phone: string; doctor: string; next: string; lang: 'en' | 'hi'; exercises: { id: string; sets: number; reps: number; hold?: number; freq: Freq; name?: string; cue?: string }[]; updatedAt: string }
 
@@ -47,6 +48,7 @@ export function PatientPlan({ token }: { token: string }) {
   const t = T[lang]
   if (plan && (plan as unknown as { kind?: string }).kind === 'smile') return <SmilePlan plan={plan as unknown as SmileData} token={token} />
   if (plan && (plan as unknown as { kind?: string }).kind === 'baby') return <BabyJourney plan={plan as unknown as BabyData} />
+  if (plan && (plan as unknown as { kind?: string }).kind === 'health') return <MyHealth plan={plan as unknown as HealthData} token={token} />
   if (err) return <div className="min-h-full flex items-center justify-center p-8 text-center"><div><AlertTriangle className="mx-auto text-warn-ink" /><p className="mt-3 text-[16px]">{err}</p></div></div>
   if (!plan) return <div className="min-h-full flex items-center justify-center text-ink-3">{T.en.loading}</div>
   const count = plan.exercises.filter((x) => done.includes(x.id)).length

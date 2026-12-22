@@ -5,13 +5,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
-import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft } from '../components/ui'
+import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft, DecimalInput } from '../components/ui'
 import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
 import { printSheet } from '../lib/print'
 import { PayQr, PrintFoot, useClinicImage } from '../components/ClinicImages'
 import { GynaeSessionExtras } from '../components/Gynae'
+import { ChronicTrends, ConditionsCard, HealthShare, RepeatRx, Timetable, VitalsCard, timetableText, vitalsLine } from '../components/Chronic'
+import { lastHeight } from '../lib/chronic'
 import { DentalCard } from '../components/Dental'
 import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
@@ -531,7 +533,7 @@ function ConsultSession() {
 
   const share = () => {
     if (s.mode !== 'app') { s.toast('Prescription sent on WhatsApp'); return }
-    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText }))
+    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText, vitals: vitalsLine(d.vit, lastHeight(p.sessions)), timetable: s.clinic.type === 'general' }))
   }
 
   return (
@@ -541,6 +543,7 @@ function ConsultSession() {
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
           {s.clinic.type === 'gynae' && <><GynaeCard p={p} /><GynaeSessionExtras p={p} /></>}
+          {s.clinic.type === 'general' && <><ConditionsCard p={p} /><VitalsCard p={p} /><ChronicTrends p={p} current={d.vit} /></>}
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
@@ -552,7 +555,7 @@ function ConsultSession() {
             <AddBox label="Add a diagnosis" placeholder="Type a diagnosis" onAdd={(v) => { s.updateDraft({ dx: v }); s.rememberFav('dx', v) }} />
           </Card>
           <Card>
-            <CardTitle sub="Tap a favourite, or type any medicine">Medicines</CardTitle>
+            <CardTitle sub="Tap a favourite, or type any medicine" right={<RepeatRx p={p} />}>Medicines</CardTitle>
             <div className="flex flex-wrap gap-2 mb-4">{favMeds.map((m) => {
               const added = d.meds.some((x) => x.name === m.name)
               return <button key={m.name} type="button" disabled={added} onClick={() => addMed({ ...m })} className={clsx('h-9 px-3 rounded-[10px] text-[13px] font-medium border inline-flex items-center gap-1.5', added ? 'bg-accent/10 border-transparent text-accent-ink' : 'bg-surface-2 border-line-2 hover:border-accent')}>{added ? <Check size={14} /> : <Plus size={14} />}{m.name}</button>
@@ -610,11 +613,13 @@ function ConsultSession() {
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
             {d.obs && obsLine(d.obs, todayIst()) && <div className="text-[12px] text-[#3c4a45] -mt-1">{obsLine(d.obs, todayIst())}</div>}
+            {vitalsLine(d.vit, lastHeight(p.sessions)) && <div className="text-[12px] text-[#3c4a45] -mt-1">{vitalsLine(d.vit, lastHeight(p.sessions))}</div>}
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
             {s.clinic.type === 'dental' && sittingsToday(p.tx, d.txDone).length > 0 && <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'आज का इलाज' : 'Treatment today'}:</strong> {sittingsToday(p.tx, d.txDone).map((l) => l.label).join('; ')}</div>}
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
             {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
             {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}
+            {s.clinic.type === 'general' && d.meds.length > 0 && <div><div className="text-[12.5px] font-semibold mb-0.5">{hi ? 'कब लेनी है' : 'When to take'}</div><Timetable meds={d.meds} lang={hi ? 'hi' : 'en'} print /></div>}
             {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'जाँच' : 'Investigations'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}
             {d.advice.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'सलाह' : 'Advice'}</strong>{d.advice.map((a) => <div key={a}>• {adviceText(a)}</div>)}</div>}
             <PrintFoot />
@@ -623,25 +628,13 @@ function ConsultSession() {
             <Button onClick={share}><Send size={16} />WhatsApp</Button>
             <Button onClick={() => (s.mode === 'app' ? printSheet() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
           </div>
+          {s.clinic.type === 'general' && <HealthShare p={p} meds={d.meds} vit={d.vit} />}
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)}>Finish visit and bill</Button>
         </div>
       </div>
       <Checkout />
     </div>
   )
-}
-
-/** A number box that keeps what is typed ("11.") while it is being typed. */
-function DecimalInput({ value, max, onValue, ...rest }: { value?: number; max: number; onValue: (v: number | undefined) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  const [text, setText] = useState(value?.toString() ?? '')
-  useEffect(() => { if ((value?.toString() ?? '') !== text && Number(text) !== value) setText(value?.toString() ?? '') // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
-  return <Input inputMode="decimal" value={text} onChange={(e) => {
-    const t = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6)
-    setText(t)
-    const n = parseFloat(t)
-    onValue(t === '' || !Number.isFinite(n) ? undefined : Math.min(max, n))
-  }} {...rest} />
 }
 
 /** Gynae and antenatal details: pregnancy dating from the LMP, G P L A, BP and weight. */
@@ -707,13 +700,15 @@ function GynaeCard({ p }: { p: Patient }) {
 }
 
 /** The prescription as a WhatsApp message. */
-function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText }: { clinic: string; doctor: string; creds: string; patient: string; d: { complaints: string[]; dx: string; meds: Med[]; investigations: string[]; advice: string[]; obs?: Obs }; hi: boolean; adviceText: (en: string) => string }) {
+function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText, vitals, timetable }: { clinic: string; doctor: string; creds: string; patient: string; d: { complaints: string[]; dx: string; meds: Med[]; investigations: string[]; advice: string[]; obs?: Obs }; hi: boolean; adviceText: (en: string) => string; vitals?: string; timetable?: boolean }) {
   const L = hi ? { c: 'शिकायत', dx: 'निदान', m: 'दवाइयाँ', days: 'दिन', t: 'जाँच', a: 'सलाह' } : { c: 'Complaints', dx: 'Diagnosis', m: 'Medicines', days: 'days', t: 'Investigations', a: 'Advice' }
   const lines = [`*${clinic}*`, [doctor, creds].filter(Boolean).join(' · '), new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), '', patient]
   if (d.obs && obsLine(d.obs, todayIst())) lines.push(obsLine(d.obs, todayIst()))
+  if (vitals) lines.push(vitals)
   if (d.complaints.length) lines.push(`${L.c}: ${d.complaints.join(', ')}`)
   if (d.dx) lines.push(`${L.dx}: ${d.dx}`)
   if (d.meds.length) { lines.push('', `*℞ ${L.m}*`); d.meds.forEach((m, i) => lines.push(`${i + 1}. ${m.name} — ${m.pattern} × ${m.days} ${L.days}${m.note ? ` (${m.note})` : ''}`)) }
+  if (timetable && d.meds.length) { const t = timetableText(d.meds, hi ? 'hi' : 'en'); if (t.length) lines.push('', `*${hi ? 'कब लेनी है' : 'When to take'}*`, ...t) }
   if (d.investigations.length) { lines.push('', `*${L.t}*`); d.investigations.forEach((t) => lines.push(`• ${t}`)) }
   if (d.advice.length) { lines.push('', `*${L.a}*`); d.advice.forEach((a) => lines.push(`• ${adviceText(a)}`)) }
   return lines.join('\n')

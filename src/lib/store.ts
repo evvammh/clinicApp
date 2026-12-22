@@ -10,6 +10,7 @@ import {
   type Appointment, type ClinicTypeKey, type Med, type Obs, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
   exInfo, customExId, type CustomExercise,
 } from './data'
+import type { Vitals } from './chronic'
 
 export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' | 'calendar' | 'billing' | 'reports' | 'settings'
 export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'reports', 'settings']
@@ -38,6 +39,7 @@ export interface Draft {
   investigations: string[]
   advice: string[]
   obs?: Obs
+  vit?: Vitals
   /** Dental: plan steps with a sitting done in this visit */
   txDone?: string[]
 }
@@ -444,7 +446,7 @@ export const useApp = create<State>((set, get) => ({
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], ...(physio && d.investigations.length ? { investigations: d.investigations } : {}), note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
-      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
+      ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(d.vit && Object.values(d.vit).some((x) => x !== undefined) ? { vit: d.vit } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
     }
     set({
       patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region, ...(tx ? { tx } : {}) } : x)),

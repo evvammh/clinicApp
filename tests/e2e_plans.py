@@ -335,6 +335,99 @@ with sync_playwright() as p:
         assert len(call(dp, 'GET', 'data')['body']['patient']) == 1
         st['dctx'].close()
 
+    @step('Family doctor: conditions and tests due, vitals with flags, timetable, same as last time, My Health link')
+    def _():
+        admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        admin.get_by_role('button', name='New clinic').click()
+        dlg = admin.get_by_role('dialog', name='New clinic')
+        dlg.get_by_label('Clinic name').fill('Sehat Family Clinic')
+        dlg.get_by_label('Clinic type').select_option('general')
+        dlg.get_by_label("Doctor's name").fill('Rahul Gupta')
+        dlg.get_by_label('Login email').fill('gp@test.dev')
+        dlg.get_by_role('button', name='Create clinic and login').click()
+        done = admin.get_by_role('dialog', name='Clinic created'); temp = done.locator('.font-mono').inner_text().strip()
+        done.get_by_role('button', name='Done').click()
+        fc = b.new_context(viewport={'width': 1280, 'height': 900}); fp = fc.new_page()
+        fp.on('pageerror', lambda e: errors.append('gp: ' + str(e)))
+        fc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        sign_in(fp, 'gp@test.dev', temp, 'gp-pass-2026')
+        expect(fp.get_by_role('heading', level=1)).to_contain_text('Dr. Rahul', timeout=15000)
+        fp.goto(BASE + '/#patients'); fp.get_by_role('button', name='New patient').first.click()
+        nd = fp.get_by_role('dialog', name='New patient')
+        nd.get_by_label('Mobile number').press_sequentially('9812300011'); nd.get_by_label('Full name').press_sequentially('Ramesh Kumar')
+        nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
+        fp.get_by_role('button', name='Start visit now').click()
+        # Conditions → tests due
+        conds = fp.get_by_role('group', name='Long-term conditions')
+        expect(conds).to_be_visible(timeout=10000)
+        conds.get_by_role('button', name='Diabetes').click(); conds.get_by_role('button', name='High BP').click()
+        due = fp.get_by_role('list', name='Tests due')
+        for t in ['HbA1c', 'Lipid profile', 'KFT', 'Urine albumin (ACR)', 'Eye check (fundus)', 'ECG']: expect(due).to_contain_text(t)
+        expect(due.get_by_role('listitem').filter(has_text='HbA1c')).to_contain_text('every 3 months for Diabetes')
+        expect(due.get_by_role('listitem').filter(has_text='Lipid profile')).to_contain_text('for Diabetes, High BP')
+        fp.get_by_role('button', name='Add all').click()
+        expect(due.get_by_text('Added', exact=True)).to_have_count(6)
+        # Vitals, flagged as typed
+        for lab, v in [('BP systolic', '150'), ('BP diastolic', '96'), ('Pulse', '88'), ('SpO2', '92'), ('Fasting sugar', '148'), ('Weight', '82'), ('Height', '168')]:
+            fp.get_by_label(lab, exact=True).fill(v)
+        fp.get_by_label('HbA1c', exact=True).press_sequentially('8.2'); expect(fp.get_by_label('HbA1c', exact=True)).to_have_value('8.2')
+        vit = fp.locator('div').filter(has=fp.get_by_role('heading', name='Vitals')).last
+        for t in ['High', 'Low', 'Above 7% target', '29.1', 'Obese']: expect(fp.get_by_text(t, exact=True).first).to_be_visible()
+        # Medicines → timetable on the prescription
+        for name, pat, days, note in [('Metformin 500 mg', '1-0-1', '30', 'After food'), ('Amlodipine 5 mg', '1-0-0', '30', 'After food')]:
+            fp.get_by_label('Medicine name', exact=True).fill(name); fp.get_by_label('Dose pattern', exact=True).select_option(pat)
+            fp.get_by_label('Number of days', exact=True).fill(days); fp.get_by_label('How to take', exact=True).select_option(note)
+            fp.get_by_role('button', name='Add medicine').click()
+        rx = fp.get_by_role('article', name='Prescription')
+        for t in ['BP 150/96', 'SpO₂ 92%', 'FBS 148', 'HbA1c 8.2%', 'BMI 29.1', 'When to take', 'HbA1c', 'Lipid profile']: expect(rx).to_contain_text(t)
+        tt = rx.get_by_role('table', name='Medicine timetable')
+        expect(tt.get_by_role('row').filter(has_text='Metformin')).to_contain_text('1')
+        fp.screenshot(path='tests/shots/type-general-visit.png', full_page=True)
+        fp.get_by_role('button', name='Finish visit and bill').click()
+        co = fp.get_by_role('dialog', name=re.compile('^Finish visit'))
+        co.get_by_role('button', name=re.compile('^Mark ₹')).click()
+        fp.wait_for_timeout(2500)
+        data = call(fp, 'GET', 'data')['body']
+        ses = data['session'][0]
+        assert ses['vit'] == {'bpSys': 150, 'bpDia': 96, 'pulse': 88, 'spo2': 92, 'fbs': 148, 'hba1c': 8.2, 'weight': 82, 'height': 168}, ses['vit']
+        assert sorted(ses['investigations']) == sorted(['HbA1c', 'Lipid profile', 'KFT', 'Urine albumin (ACR)', 'Eye check (fundus)', 'ECG']), ses['investigations']
+        assert [x for x in data['patient'] if x['name'] == 'Ramesh Kumar'][0]['conditions'] == ['Diabetes', 'High BP']
+        # Next visit: tests are no longer due, the prescription repeats in one tap, height is remembered
+        if fp.get_by_role('button', name='Back to queue').is_visible(): fp.get_by_role('button', name='Back to queue').click()
+        fp.evaluate("location.hash='patients'")
+        fp.get_by_role('row').filter(has_text='Ramesh Kumar').get_by_role('button', name='Ramesh Kumar').click()
+        fp.get_by_role('button', name='Start visit now').click()
+        expect(fp.get_by_role('group', name='Long-term conditions')).to_be_visible(timeout=10000)
+        expect(fp.get_by_role('list', name='Tests due')).to_have_count(0)
+        expect(fp.get_by_label('Height', exact=True)).to_have_value('168')
+        fp.get_by_role('button', name='Same as last time').click()
+        expect(fp.get_by_role('button', name='Remove Metformin 500 mg')).to_be_visible()
+        expect(fp.get_by_role('button', name='Remove Amlodipine 5 mg')).to_be_visible()
+        fp.get_by_label('BP systolic', exact=True).fill('138'); fp.get_by_label('BP diastolic', exact=True).fill('88')
+        expect(fp.get_by_role('img', name=re.compile('Blood pressure over 2'))).to_be_visible()
+        # My Health link, opened on the patient's phone
+        fp.get_by_role('button', name='Send My Health link').click()
+        hd = fp.get_by_role('dialog', name='Send My Health link')
+        with fc.expect_page() as wa:
+            hd.get_by_role('button', name='Send on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        assert 'Morning:* Metformin 500 mg, After food; Amlodipine 5 mg, After food' in url and 'Night:* Metformin 500 mg' in url, url[:500]
+        tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
+        mc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); mp = mc.new_page()
+        mp.on('pageerror', lambda e: errors.append('health: ' + str(e)))
+        mp.goto(BASE + '/?plan=' + tok)
+        expect(mp.get_by_role('heading', name='Your medicines and health')).to_be_visible(timeout=15000)
+        mp.get_by_role('button', name='Metformin 500 mg, Morning').click()
+        expect(mp.get_by_role('button', name='Metformin 500 mg, Morning, taken')).to_have_attribute('aria-pressed', 'true')
+        expect(mp.get_by_role('img', name=re.compile('Blood pressure over 2'))).to_be_visible()
+        mp.wait_for_timeout(800); mp.screenshot(path='tests/shots/general-myhealth.png', full_page=True)
+        mp.reload()
+        expect(mp.get_by_role('button', name='Metformin 500 mg, Morning, taken')).to_be_visible(timeout=15000)
+        mp.get_by_role('radio', name='हिंदी').or_(mp.get_by_role('button', name='हिंदी')).first.click()
+        expect(mp.get_by_text('आज की दवाइयाँ')).to_be_visible()
+        mc.close(); fc.close()
+
     @step('Gynaecology: pregnancy dating, wheel, check-up schedule, alerts, trends, Baby journey link, period tracker')
     def _():
         admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)

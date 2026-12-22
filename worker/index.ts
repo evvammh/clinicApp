@@ -144,6 +144,20 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
         ...base, kind: 'smile', dentition: plan.dentition === 'child' ? 'child' : 'adult', teeth, files: owned,
         steps: Array.isArray(plan.steps) ? plan.steps.slice(0, 40).map((x: any) => ({ proc: String(x.proc ?? '').slice(0, 20), label: String(x.label ?? '').slice(0, 60), tooth: x.tooth ? String(x.tooth).slice(0, 2) : undefined, price: Math.max(0, Math.round(+x.price || 0)), sittings: Math.max(1, Math.min(60, +x.sittings || 1)), done: Math.max(0, Math.min(60, +x.done || 0)) })) : [],
       })
+    } else if (plan.kind === 'health') {
+      // My Health: medicines, a few readings, conditions, tests due and the next visit, nothing else
+      const str = (v: unknown, n: number) => String(v ?? '').slice(0, n)
+      const iso = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '')
+      const numOr = (v: unknown, max: number) => { const x = Number(v); return Number.isFinite(x) && x > 0 && x <= max ? x : undefined }
+      const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : [])
+      data = JSON.stringify({
+        ...base, kind: 'health', start: iso(plan.start),
+        meds: arr(plan.meds, 20).map((m: any) => ({ name: str(m?.name, 80), pattern: str(m?.pattern, 20), days: numOr(m?.days, 400) ?? 1, note: m?.note ? str(m.note, 40) : undefined })).filter((m) => m.name),
+        conditions: arr(plan.conditions, 10).map((c) => str(c, 40)),
+        readings: arr(plan.readings, 12).map((r: any) => ({ date: iso(r?.date), bpSys: numOr(r?.bpSys, 300), bpDia: numOr(r?.bpDia, 200), fbs: numOr(r?.fbs, 900), ppbs: numOr(r?.ppbs, 900), hba1c: numOr(r?.hba1c, 20), weight: numOr(r?.weight, 300) })).filter((r) => r.date),
+        due: arr(plan.due, 10).map((t) => str(t, 60)),
+        next: plan.next && iso(plan.next.date) ? { date: iso(plan.next.date), time: str(plan.next.time, 5) } : null,
+      })
     } else if (plan.kind === 'baby') {
       // Baby journey: only the LMP and which antenatal check-ups are done
       const lmp = String(plan.lmp ?? '')

@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { X } from 'lucide-react'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { createPortal } from 'react-dom'
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 export const spring = { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 } as const
 export const soft = { type: 'spring', stiffness: 220, damping: 28 } as const
@@ -249,3 +249,17 @@ export function Sparkline({ data, width = 96, height = 32, invert }: { data: num
     </svg>
   )
 }
+
+/** A number box that keeps what is typed ("11.") while it is being typed. */
+export function DecimalInput({ value, max, onValue, ...rest }: { value?: number; max: number; onValue: (v: number | undefined) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [text, setText] = useState(value?.toString() ?? '')
+  useEffect(() => { if ((value?.toString() ?? '') !== text && Number(text) !== value) setText(value?.toString() ?? '') // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
+  return <Input inputMode="decimal" value={text} onChange={(e) => {
+    const t = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 6)
+    setText(t)
+    const n = parseFloat(t)
+    onValue(t === '' || !Number.isFinite(n) ? undefined : Math.min(max, n))
+  }} {...rest} />
+}
+
