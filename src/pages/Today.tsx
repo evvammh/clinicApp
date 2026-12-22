@@ -8,6 +8,7 @@ import { useApp, useRole } from '../lib/store'
 import { TomorrowReminders } from '../components/Reminders'
 import { SampleBanner } from '../components/SampleBanner'
 import { greeting, reasonFor } from '../lib/util'
+import { ageShort } from '../lib/paeds'
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: soft } }
@@ -262,7 +263,7 @@ function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment;
       <button type="button" onClick={onOpen} className="flex items-center gap-3 flex-1 min-w-[180px] text-left">
         <Avatar name={p.name} size={42} tone={a.status === 'done' ? 'grey' : 'accent'} />
         <span className="min-w-0">
-          <span className="block text-[14.5px] font-semibold truncate">{p.name} <span className="font-normal text-ink-3">{p.age} {p.sex}</span></span>
+          <span className="block text-[14.5px] font-semibold truncate">{p.name} <span className="font-normal text-ink-3">{ageShort(p)} {p.sex}</span></span>
           <span className="block text-[12.5px] text-ink-3 truncate">{reasonFor(p, clinic.type)}{physio && p.pkg ? ` · ${a.status === 'done' ? p.pkg.used : p.pkg.used + 1} of ${p.pkg.total}` : ''}</span>
         </span>
       </button>

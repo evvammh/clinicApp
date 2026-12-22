@@ -8,6 +8,18 @@ export const isIso = (v: unknown): v is string => typeof v === 'string' && /^\d{
 export const ageDays = (dob: string, on: string) => Math.round((utc(on) - utc(dob)) / dayMs)
 export const addDays = (iso: string, n: number) => new Date(utc(iso) + n * dayMs).toISOString().slice(0, 10)
 const MONTH = 30.4375
+const localIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** Compact age for headers and lists: "12 d", "9 mo", "2 y 3 mo", or the typed age in years when there is no date of birth. */
+export function ageShort(p: { age: number; dob?: string }, on = localIso()) {
+  if (!isIso(p.dob)) return String(p.age)
+  const days = ageDays(p.dob, on)
+  if (days < 0) return String(p.age)
+  if (days < 31) return `${days} d`
+  const months = Math.floor(days / MONTH)
+  if (months < 24) return `${months} mo`
+  const y = Math.floor(months / 12), m = months % 12
+  return y >= 6 || !m ? `${y} y` : `${y} y ${m} mo`
+}
 /** "3 days", "7 weeks", "5 months 12 days", "2 years 3 months" */
 export function ageText(days: number) {
   if (days < 0) return 'not born yet'

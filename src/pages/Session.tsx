@@ -15,7 +15,7 @@ import { GynaeSessionExtras } from '../components/Gynae'
 import { ChronicTrends, ConditionsCard, HealthShare, RepeatRx, Timetable, VitalsCard, timetableText, vitalsLine } from '../components/Chronic'
 import { lastHeight } from '../lib/chronic'
 import { DoseCalc, PaedsCard, VaxCard } from '../components/Paeds'
-import { ageDays, ageText } from '../lib/paeds'
+import { ageDays, ageShort, ageText } from '../lib/paeds'
 import { DentalCard } from '../components/Dental'
 import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
@@ -85,7 +85,7 @@ function PatientStrip() {
         <div className="flex-1 min-w-[220px]">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[26px] font-bold tracking-[-0.03em] leading-none">{p.name}</h1>
-            <span className="text-[15px] text-ink-3">{p.age} {p.sex}</span>
+            <span className="text-[15px] text-ink-3">{ageShort(p)} {p.sex}</span>
             {a?.token && <Badge tone="accent">{a.token}</Badge>}
             {p.abha && <Badge tone="good">ABHA linked</Badge>}
           </div>
@@ -280,7 +280,7 @@ function PhysioSession() {
                   <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : CLINIC_TYPES.physio.quals, s.clinic.reg)}</div></div>
                   <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}{s.clinic.phone ? <><br />{s.clinic.phone}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 </div>
-                <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex} · {hi ? reg.hi : d.region}</div>
+                <div className="text-[13px]"><strong>{p.name}</strong>, {ageShort(p)} {p.sex} · {hi ? reg.hi : d.region}</div>
                 <div className="text-[14px] font-bold" style={{ color: 'rgb(var(--accent-ink))' }}>{hi ? 'घर पर रोज़ ये व्यायाम करें' : 'Do these exercises at home'}</div>
                 <ol className="flex flex-col gap-3">
                   {d.exercises.map((x, i) => {
@@ -535,7 +535,7 @@ function ConsultSession() {
 
   const share = () => {
     if (s.mode !== 'app') { s.toast('Prescription sent on WhatsApp'); return }
-    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${p.age} ${p.sex}`, d, hi, adviceText, vitals: vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds'), timetable: s.clinic.type === 'general' || s.clinic.type === 'paeds' }))
+    openWhatsApp(p.phone, prescriptionText({ clinic: s.clinic.name, doctor: s.clinic.doctor, creds: credentials(s.clinic.quals, s.clinic.reg), patient: `${p.name}, ${ageShort(p)} ${p.sex}`, d, hi, adviceText, vitals: vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds'), timetable: s.clinic.type === 'general' || s.clinic.type === 'paeds' }))
   }
 
   return (
@@ -615,7 +615,7 @@ function ConsultSession() {
               <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div>
               <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
             </div>
-            <div className="text-[13px]"><strong>{p.name}</strong>, {p.age} {p.sex}</div>
+            <div className="text-[13px]"><strong>{p.name}</strong>, {ageShort(p)} {p.sex}</div>
             {d.obs && obsLine(d.obs, todayIst()) && <div className="text-[12px] text-[#3c4a45] -mt-1">{obsLine(d.obs, todayIst())}</div>}
             {vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds') && <div className="text-[12px] text-[#3c4a45] -mt-1">{p.dob && s.clinic.type === 'paeds' ? `Age ${ageText(ageDays(p.dob, todayIst()))} · ` : ''}{vitalsLine(d.vit, lastHeight(p.sessions), s.clinic.type === 'paeds')}</div>}
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>

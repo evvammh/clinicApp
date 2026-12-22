@@ -5,6 +5,7 @@ import { EXERCISES, REGIONS, TODAY, addDays, iso, today, type Region } from '../
 import { CLINIC_TYPES } from '../lib/data'
 import { useApp } from '../lib/store'
 import { Avatar, Button, Chip, Field, Input, Modal, Segmented, Select } from './ui'
+import { ageShort } from '../lib/paeds'
 
 interface Item { id: string; group: string; label: string; sub?: string; icon: React.ReactNode; run: () => void }
 
@@ -20,7 +21,7 @@ export function CommandPalette() {
     const match = (t: string) => !s || t.toLowerCase().includes(s)
     const out: Item[] = []
     patients.filter((p) => match(p.name) || match(p.phone.replace(/\s/g, '')) || match(p.condition)).slice(0, s ? 6 : 4).forEach((p) => {
-      out.push({ id: 'p' + p.id, group: 'Patients', label: p.name, sub: `${p.age} ${p.sex} · ${p.condition}`, icon: <Avatar name={p.name} size={28} />, run: () => go('patient', p.id) })
+      out.push({ id: 'p' + p.id, group: 'Patients', label: p.name, sub: `${ageShort(p)} ${p.sex} · ${p.condition}`, icon: <Avatar name={p.name} size={28} />, run: () => go('patient', p.id) })
     })
     const actions: Item[] = [
       { id: 'a-new', group: 'Actions', label: 'Add new patient', icon: <UserPlus size={16} />, run: () => { setPalette(false); setNewPatient(true) } },

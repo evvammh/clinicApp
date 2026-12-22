@@ -15,6 +15,7 @@ import { ChronicTrends, ConditionsCard } from '../components/Chronic'
 import { GrowthChart, VaxCard } from '../components/Paeds'
 import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
+import { ageShort } from '../lib/paeds'
 
 type Filter = 'all' | 'package' | 'due' | 'new'
 
@@ -64,7 +65,7 @@ export function Patients() {
                   return (
                     <tr key={p.id} onClick={() => go('patient', p.id)} className="border-b border-line last:border-0 hover:bg-ink/[.03] cursor-pointer">
                       <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={p.name} size={38} />
-                        <div className="min-w-0"><button type="button" className="font-semibold text-left hover:underline" onClick={(e) => { e.stopPropagation(); go('patient', p.id) }}>{p.name}</button><div className="text-[12.5px] text-ink-3">{p.age} {p.sex} · {p.phone}</div></div></div></td>
+                        <div className="min-w-0"><button type="button" className="font-semibold text-left hover:underline" onClick={(e) => { e.stopPropagation(); go('patient', p.id) }}>{p.name}</button><div className="text-[12.5px] text-ink-3">{ageShort(p)} {p.sex} · {p.phone}</div></div></div></td>
                       <td className="px-3 py-3 hidden md:table-cell text-ink-2 max-w-[260px]"><div className="truncate">{reasonFor(p, clinic.type)}</div>
                         <div className="flex gap-1 mt-1">{live.has(p.id) && <Badge tone="accent">In {CLINIC_TYPES[clinic.type].visitWord}</Badge>}{p.tags.slice(0, 2).map((t) => <Badge key={t}>{t}</Badge>)}{p.balance > 0 && <Badge tone="warn">Owes {rupees(p.balance)}</Badge>}</div></td>
                       {physio && <td className="px-3 py-3 hidden lg:table-cell">{first && last && p.sessions.length > 1 ? (
@@ -111,7 +112,7 @@ export function PatientProfile() {
       <div className="bg-surface border border-line rounded-[24px] shadow-card p-5 flex flex-wrap gap-5 items-center">
         <Avatar name={p.name} size={64} />
         <div className="flex-1 min-w-[220px]">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-[26px] font-bold tracking-[-0.02em]">{p.name}</h1><span className="text-ink-3">{p.age} {p.sex}</span>{p.abha && <Badge tone="good">ABHA {p.abha.slice(-4)}</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-[26px] font-bold tracking-[-0.02em]">{p.name}</h1><span className="text-ink-3">{ageShort(p)} {p.sex}</span>{p.abha && <Badge tone="good">ABHA {p.abha.slice(-4)}</Badge>}</div>
           <div className="text-[14px] text-ink-2 mt-0.5">{reasonFor(p, clinic.type)}</div>
           {physio && p.goal && <div className="text-[13px] text-ink-3 mt-1">Goal: {p.goal}</div>}
         </div>
