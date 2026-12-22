@@ -405,6 +405,10 @@ with sync_playwright() as p:
         expect(fp.get_by_role('button', name='Remove Amlodipine 5 mg')).to_be_visible()
         fp.get_by_label('BP systolic', exact=True).fill('138'); fp.get_by_label('BP diastolic', exact=True).fill('88')
         expect(fp.get_by_role('img', name=re.compile('Blood pressure over 2'))).to_be_visible()
+        bpc = fp.get_by_role('img', name=re.compile('Blood pressure over 2'))
+        bpc.get_by_role('button', name=re.compile(r'Sys 150, Dia 96')).focus()
+        expect(bpc.locator('xpath=ancestor::div[1]')).to_contain_text('150/96')
+        bpc.locator('xpath=ancestor::div[1]').screenshot(path='tests/shots/bp-hover.png')
         # My Health link, opened on the patient's phone
         fp.get_by_role('button', name='Send My Health link').click()
         hd = fp.get_by_role('dialog', name='Send My Health link')
@@ -459,6 +463,10 @@ with sync_playwright() as p:
         expect(kp.locator('label').filter(has_text='Temperature').get_by_text('Fever', exact=True)).to_be_visible()
         expect(kp.get_by_text(re.compile(r'percentile$')).first).to_be_visible()
         expect(kp.get_by_role('img', name=re.compile('Weight for age chart, boys, with 1 measurement'))).to_be_visible()
+        chart = kp.get_by_role('img', name=re.compile('Weight for age chart'))
+        expect(chart.locator('text').filter(has_text=re.compile(r'^8\.4 kg · \d+(\.\d)?\w\w percentile$'))).to_have_count(1)
+        expect(chart.locator('text').filter(has_text='Normal')).to_have_count(1)
+        chart.scroll_into_view_if_needed(); chart.screenshot(path='tests/shots/growth-pin.png')
         kp.get_by_role('radio', name='Head').or_(kp.get_by_role('button', name='Head', exact=True)).first.click()
         expect(kp.get_by_role('img', name=re.compile('Head circumference for age chart'))).to_be_visible()
         # Vaccines: earlier doses overdue, MMR 1 due now

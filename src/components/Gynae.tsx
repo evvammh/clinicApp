@@ -233,15 +233,17 @@ export function TrendChart({ title, unit, dates, series, limits, domain, foot }:
   const n = dates.length
   const X = (i: number) => (n === 1 ? (padL + Wd - padR) / 2 : padL + (i / (n - 1)) * (Wd - padL - padR))
   const Y = (v: number) => padT + (1 - (v - lo) / (hi - lo || 1)) * (H - padT - padB)
-  const latest = series[0].values.map((v, i) => [v, i] as const).filter(([v]) => v !== undefined).pop()
+  const [sel, setSel] = useState<number | null>(null)
+  const latest = sel !== null ? ([series[0].values[sel], sel] as const) : series[0].values.map((v, i) => [v, i] as const).filter(([v]) => v !== undefined).pop()
   const ticks = [lo, (lo + hi) / 2, hi].map((v) => Math.round(v))
   return (
     <div className="rounded-[16px] border border-line p-3.5">
       <div className="flex items-baseline justify-between gap-2">
         <div className="text-[12.5px] font-semibold text-ink-2">{title}</div>
-        {latest && <div className="text-[17px] font-bold tracking-[-0.02em]">{series.map((x) => x.values[latest[1]]).filter((v) => v !== undefined).join('/')}<span className="text-[11.5px] font-medium text-ink-3 ml-1">{unit}</span></div>}
+        {latest && <div className="text-right shrink-0" aria-live="polite"><div className="text-[17px] font-bold tracking-[-0.02em] whitespace-nowrap">{series.map((x) => x.values[latest[1]]).filter((v) => v !== undefined).join('/')}<span className="text-[11.5px] font-medium text-ink-3 ml-1">{unit}</span></div>{sel !== null && <div className="text-[11px] text-ink-3 -mt-0.5">on {fmtShort(dates[sel])}</div>}</div>}
       </div>
-      <svg viewBox={`0 0 ${Wd} ${H}`} className="w-full mt-1" role="img" aria-label={`${title} over ${n} visits`}>
+      <svg viewBox={`0 0 ${Wd} ${H}`} className="w-full mt-1" role="img" aria-label={`${title} over ${n} visits`} onMouseLeave={() => setSel(null)}>
+        {sel !== null && <line x1={X(sel)} x2={X(sel)} y1={padT - 4} y2={H - padB} stroke="rgb(var(--ink) / .35)" strokeWidth={1.2} strokeDasharray="3 3" />}
         {ticks.map((t) => <g key={t}><line x1={padL} x2={Wd - padR} y1={Y(t)} y2={Y(t)} stroke="rgb(var(--ink) / .06)" /><text x={padL - 6} y={Y(t) + 3.5} textAnchor="end" fontSize="9.5" fill="rgb(var(--ink-4))">{t}</text></g>)}
         {limits?.map((l) => <g key={l.label}><line x1={padL} x2={Wd - padR} y1={Y(l.y)} y2={Y(l.y)} stroke="rgb(var(--bad-dot))" strokeDasharray="4 3" strokeWidth={1.2} opacity={0.7} /><text x={padL + 3} y={Y(l.y) - 3} fontSize="9" fill="rgb(var(--bad-ink))" opacity={0.85}>{l.label === 'low' ? 'low' : l.y}</text></g>)}
         {series.map((sr) => {
@@ -252,11 +254,17 @@ export function TrendChart({ title, unit, dates, series, limits, domain, foot }:
               {pts.length > 1 && <path d={pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')} fill="none" stroke={col} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
               {pts.map(([x, y, v, i]) => {
                 const over = sr.over !== undefined ? v >= sr.over : limits?.some((l) => v >= l.y && l.label !== 'low') || limits?.some((l) => l.label === 'low' && v < l.y)
-                return <circle key={i} cx={x} cy={y} r={4} fill={over ? 'rgb(var(--bad-dot))' : col} stroke="rgb(var(--surface))" strokeWidth={2}><title>{`${fmtShort(dates[i])}: ${sr.label} ${v} ${unit}`}</title></circle>
+                return <circle key={i} cx={x} cy={y} r={sel === i ? 6 : 4} fill={over ? 'rgb(var(--bad-dot))' : col} stroke="rgb(var(--surface))" strokeWidth={2}><title>{`${fmtShort(dates[i])}: ${sr.label} ${v} ${unit}`}</title></circle>
               })}
               {series.length > 1 && pts.length > 0 && <text x={pts[pts.length - 1][0] + 7} y={pts[pts.length - 1][1] + 3.5} fontSize="9.5" fill="rgb(var(--ink-3))">{sr.label}</text>}
             </g>
           )
+        })}
+        {dates.map((dt, i) => {
+          const half = n === 1 ? (Wd - padL - padR) / 2 : (Wd - padL - padR) / (n - 1) / 2
+          return <rect key={`hit${i}`} x={X(i) - half} y={0} width={half * 2} height={H} fill="transparent" className="cursor-pointer focus:outline-none" tabIndex={0} role="button"
+            aria-label={`${fmtShort(dt)}: ${series.map((x) => (x.values[i] !== undefined ? `${x.label} ${x.values[i]}` : '')).filter(Boolean).join(', ')} ${unit}`}
+            onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} />
         })}
         {n > 0 && <text x={X(0)} y={H - 4} textAnchor={n === 1 ? 'middle' : 'start'} fontSize="9.5" fill="rgb(var(--ink-4))">{fmtShort(dates[0])}</text>}
         {n > 1 && <text x={X(n - 1)} y={H - 4} textAnchor="end" fontSize="9.5" fill="rgb(var(--ink-4))">{fmtShort(dates[n - 1])}</text>}

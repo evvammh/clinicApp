@@ -27,9 +27,41 @@ function points(p: Patient, ind: Indicator, current?: Vitals) {
   return pts.map((x) => ({ ...x, m: ageDays(p.dob!, x.date) / 30.4375 })).filter((x) => x.m >= 0 && x.m <= 60)
 }
 
+const ageShort = (m: number) => { const mm = Math.floor(m), d = Math.round((m - mm) * 30.4375); return mm >= 24 ? `${Math.floor(mm / 12)}y ${mm % 12}m` : mm ? `${mm}m${d ? ` ${d}d` : ''}` : `${d} days` }
+const TONE_FILL = { good: 'rgb(var(--good-dot))', warn: 'rgb(var(--warn-dot))', bad: 'rgb(var(--bad-dot))' }
+const still = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Points exactly at one measurement: a pulsing ring, guides to both axes, and a label with its percentile. */
+function Pin({ x, y, left, right, top, bottom, value, g, when }: { x: number; y: number; left: number; right: number; top: number; bottom: number; value: string; g: ReturnType<typeof growthOf>; when: string }) {
+  const col = g ? TONE_FILL[g.tone] : 'rgb(var(--ink))'
+  const l1 = `${value}${g ? ` · ${pctText(g.pct)}` : ''}`
+  const l2 = g ? g.label : ''
+  const w = Math.max(l1.length * 6.4, when.length * 5.6, l2.length * 6.2) + 22, h = l2 ? 58 : 38
+  const above = y - h - 16 > top
+  const bx = Math.min(Math.max(x - w / 2, left + 2), right - w - 2), by = above ? y - h - 14 : y + 14
+  return (
+    <g pointerEvents="none" aria-hidden="true">
+      <line x1={x} x2={x} y1={y + 6} y2={bottom} stroke={col} strokeWidth={1.3} strokeDasharray="3 3" />
+      <line x1={left} x2={x - 6} y1={y} y2={y} stroke={col} strokeWidth={1.3} strokeDasharray="3 3" />
+      <rect x={left - 36} y={y - 9} width={34} height={18} rx={5} fill={col} /><text x={left - 19} y={y + 4} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">{parseFloat(value)}</text>
+      <circle cx={x} cy={y} r={9} fill="none" stroke={col} strokeWidth={2} opacity={0.6}>
+        {!still() && <><animate attributeName="r" values="7;15;7" dur="1.8s" repeatCount="indefinite" /><animate attributeName="opacity" values="0.7;0;0.7" dur="1.8s" repeatCount="indefinite" /></>}
+      </circle>
+      <circle cx={x} cy={y} r={6} fill={col} stroke="rgb(var(--surface))" strokeWidth={2.5} />
+      <polygon points={above ? `${x - 6},${by + h} ${x + 6},${by + h} ${x},${by + h + 7}` : `${x - 6},${by} ${x + 6},${by} ${x},${by - 7}`} fill="rgb(var(--ink))" />
+      <rect x={bx} y={by} width={w} height={h} rx={10} fill="rgb(var(--ink))" />
+      <text x={bx + 11} y={by + 17} fontSize="12" fontWeight="700" fill="rgb(var(--surface))">{l1}</text>
+      {l2 && <><circle cx={bx + 15} cy={by + 31} r={4} fill={col} /><text x={bx + 24} y={by + 35} fontSize="11" fontWeight="600" fill="rgb(var(--surface))">{l2}</text></>}
+      <text x={bx + 11} y={by + h - 8} fontSize="10" fill="rgb(var(--surface))" opacity={0.7}>{when}</text>
+    </g>
+  )
+}
+
 /** WHO growth chart: percentile lines (3rd to 97th) and the child's own points. */
 export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
-  const [ind, setInd] = useState<Indicator>('wfa')
+  const [ind, setIndRaw] = useState<Indicator>('wfa')
+  const [sel, setSel] = useState<number | null>(null)
+  const setInd = (k: Indicator) => { setIndRaw(k); setSel(null) }
   if (!p.dob) return null
   const days = ageDays(p.dob, todayIst())
   if (days > 60 * 30.4375) return <p className="text-[13px] text-ink-3">Growth charts here follow the WHO standards for birth to 5 years.</p>
@@ -45,6 +77,8 @@ export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
   const ticksX = Array.from({ length: toM / (toM === 24 ? 3 : 6) + 1 }, (_, i) => i * (toM === 24 ? 3 : 6))
   const last = pts[pts.length - 1]
   const lastG = last ? growthOf(ind, p.sex, Math.round(last.m * 30.4375), last.v) : null
+  const pin = pts[sel ?? pts.length - 1]
+  const pinG = pin ? growthOf(ind, p.sex, Math.round(pin.m * 30.4375), pin.v) : null
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -64,7 +98,11 @@ export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
           </g>
         ))}
         {pts.length > 1 && <path d={pts.map((x, i) => `${i ? 'L' : 'M'}${X(x.m).toFixed(1)} ${Yv(x.v).toFixed(1)}`).join(' ')} fill="none" stroke="rgb(var(--ink))" strokeWidth={2} />}
-        {pts.map((x, i) => <circle key={i} cx={X(x.m)} cy={Yv(x.v)} r={4.5} fill="rgb(var(--ink))" stroke="rgb(var(--surface))" strokeWidth={2}><title>{`${fmt(x.date)}: ${x.v} ${IND[ind].unit}`}</title></circle>)}
+        {pts.map((x, i) => <circle key={i} cx={X(x.m)} cy={Yv(x.v)} r={4.5} fill="rgb(var(--ink))" stroke="rgb(var(--surface))" strokeWidth={2} />)}
+        {pin && <Pin x={X(pin.m)} y={Yv(pin.v)} left={pl} right={W - pr} top={pt} bottom={H - pb} value={`${pin.v} ${IND[ind].unit}`} g={pinG} when={`${ageShort(pin.m)} · ${fmt(pin.date)}`} />}
+        {/* larger tap targets: tap or hover a point to read it */}
+        {pts.map((x, i) => <circle key={`h${i}`} cx={X(x.m)} cy={Yv(x.v)} r={14} fill="transparent" className="cursor-pointer focus:outline-none" tabIndex={0} role="button"
+          aria-label={`${fmt(x.date)}: ${x.v} ${IND[ind].unit}`} onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)} />)}
         <text x={pl} y={H - 1} fontSize="9.5" fill="rgb(var(--ink-4))">WHO Child Growth Standards · {/^f/i.test(p.sex) ? 'girls' : 'boys'}</text>
       </svg>
     </div>
