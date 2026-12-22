@@ -100,6 +100,12 @@ export function GrowthChart({ p, current }: { p: Patient; current?: Vitals }) {
             <text x={W - pr + 5} y={Yv(l.pts[l.pts.length - 1].v) + 3.5} fontSize="10" fill="rgb(var(--ink-3))">{l.p}th</text>
           </g>
         ))}
+        {pts.length === 0 && (
+          <g aria-hidden="true">
+            <rect x={(pl + W - pr) / 2 - 150} y={(pt + H - pb) / 2 - 20} width={300} height={40} rx={12} fill="rgb(var(--surface))" stroke="rgb(var(--line-2))" />
+            <text x={(pl + W - pr) / 2} y={(pt + H - pb) / 2 + 5} textAnchor="middle" fontSize="13" fontWeight="600" fill="rgb(var(--ink-2))">{`Enter the ${{ wfa: 'weight', lhfa: days < 730 ? 'length' : 'height', hcfa: 'head circumference' }[ind]} to see where ${p.name.split(' ')[0]} is`}</text>
+          </g>
+        )}
         {pts.length > 1 && <path d={pts.map((x, i) => `${i ? 'L' : 'M'}${X(x.m).toFixed(1)} ${Yv(x.v).toFixed(1)}`).join(' ')} fill="none" stroke="rgb(var(--ink))" strokeWidth={2} />}
         {pts.map((x, i) => <circle key={i} cx={X(x.m)} cy={Yv(x.v)} r={4.5} fill="rgb(var(--ink))" stroke="rgb(var(--surface))" strokeWidth={2} />)}
         {pin && <Pin x={X(pin.m)} y={Yv(pin.v)} left={pl} right={W - pr} top={pt} bottom={H - pb} value={`${pin.v} ${IND[ind].unit}`} g={pinG} when={`${ageShort(pin.m)} · ${fmt(pin.date)}`} />}
