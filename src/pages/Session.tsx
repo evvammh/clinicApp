@@ -20,6 +20,7 @@ import { DentalCard } from '../components/Dental'
 import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
 import { openWhatsApp, reasonFor } from '../lib/util'
+import { FollowUp, PaperRxCard } from '../components/PaperRx'
 
 const NEXT = ['Tomorrow', 'In 2 days', 'In 3 days', 'Next week']
 const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
@@ -135,6 +136,7 @@ function PhysioSession() {
   return (
     <div className="flex flex-col gap-5">
       <PatientStrip />
+      <PaperRxCard p={p} />
       <div className="grid xl:grid-cols-[minmax(0,1fr)_390px] gap-5 items-start">
         <div className="flex flex-col gap-5">
           <Card>
@@ -307,10 +309,10 @@ function PhysioSession() {
             <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next, d.investigations) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
             <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => printSheet(), 150) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
-          <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null}>
+          <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null && !d.rx?.length}>
             Finish session{extras.length ? ` · ${rupees(extras.reduce((a, m) => a + EXTRA_CHARGES[m], 0))} extra` : ''}
           </Button>
-          {d.pain == null && <p className="text-[12px] text-ink-3 text-center -mt-2">Set today's pain on the dial to finish.</p>}
+          {d.pain == null && !d.rx?.length && <p className="text-[12px] text-ink-3 text-center -mt-2">Set today's pain on the dial, or snap your handwritten notes, to finish.</p>}
         </div>
       </div>
       <Checkout />
@@ -391,6 +393,7 @@ function Checkout() {
         {sittings.length > 0 && (
           <label className="flex items-center gap-2.5 text-[14px] cursor-pointer"><input type="checkbox" className="w-4 h-4 accent-[rgb(var(--accent))]" checked={consult} onChange={(e) => setConsult(e.target.checked)} />Add consultation fee ({rupees(s.fee)})</label>
         )}
+        <FollowUp />
         <div className="rounded-[20px] bg-ink/[.04] p-5 flex flex-col gap-2">
           {lines.length === 0 && <div className="text-[14px] text-ink-3">Nothing to charge for this {ct.visitWord}.</div>}
           {lines.map((l) => (
@@ -541,6 +544,7 @@ function ConsultSession() {
   return (
     <div className="flex flex-col gap-5">
       <PatientStrip />
+      <PaperRxCard p={p} />
       {s.clinic.type === 'dental' && <DentalCard p={p} />}
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
         <div className="flex flex-col gap-5">
@@ -621,7 +625,7 @@ function ConsultSession() {
             <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'शिकायत' : 'Complaints'}:</strong> {d.complaints.join(', ') || '—'}<br /><strong>{hi ? 'निदान' : 'Diagnosis'}:</strong> {d.dx || '—'}</div>
             {s.clinic.type === 'dental' && sittingsToday(p.tx, d.txDone).length > 0 && <div className="text-[12.5px] text-[#3c4a45]"><strong>{hi ? 'आज का इलाज' : 'Treatment today'}:</strong> {sittingsToday(p.tx, d.txDone).map((l) => l.label).join('; ')}</div>}
             <div className="font-serif italic text-[24px] text-accent leading-none">℞</div>
-            {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">Medicines you add will show here.</div>}
+            {d.meds.length === 0 && <div className="text-[13px] text-[#62706b]">{d.rx?.length ? `Handwritten prescription attached (${d.rx.length} page${d.rx.length > 1 ? 's' : ''}). Typing is optional.` : 'Medicines you add will show here.'}</div>}
             {d.meds.map((m, i) => <div key={m.name} className="text-[13px]"><strong>{i + 1}. {m.name}</strong><br /><span className="text-[#3c4a45]">{m.pattern} · {m.days} {hi ? 'दिन' : 'days'}{m.note ? ` · ${m.note}` : ''}</span></div>)}
             {(s.clinic.type === 'general' || s.clinic.type === 'paeds') && d.meds.length > 0 && <div><div className="text-[12.5px] font-semibold mb-0.5">{hi ? 'कब लेनी है' : 'When to take'}</div><Timetable meds={d.meds} lang={hi ? 'hi' : 'en'} print /></div>}
             {d.investigations.length > 0 && <div className="text-[12.5px]"><strong>{hi ? 'जाँच' : 'Investigations'}</strong>{d.investigations.map((t) => <div key={t}>• {t}</div>)}</div>}

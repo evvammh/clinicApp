@@ -719,6 +719,105 @@ with sync_playwright() as p:
         st_ = pp.evaluate("async ([t, f]) => (await fetch(`/api/p/${t}/files/${f}`)).status", [tok, marked['id']]); assert st_ == 200
         pc.close(); dc.close()
 
+    @step('Handwritten prescription: phone snaps into the laptop visit, WhatsApp link, finish with only the photo')
+    def _():
+        PHOTO = 'tests/fixtures/rx-photo.jpg'
+        admin.goto(BASE + '/'); expect(admin.get_by_role('heading', name='Clinics')).to_be_visible(timeout=15000)
+        admin.get_by_role('button', name='New clinic').click()
+        dlg = admin.get_by_role('dialog', name='New clinic')
+        dlg.get_by_label('Clinic name').fill('Paper Physio')
+        dlg.get_by_label('Clinic type').select_option('physio')
+        dlg.get_by_label("Doctor's name").fill('Ritu Paper')
+        dlg.get_by_label('Login email').fill('paper@test.dev')
+        dlg.get_by_role('button', name='Create clinic and login').click()
+        done = admin.get_by_role('dialog', name='Clinic created'); temp = done.locator('.font-mono').inner_text().strip()
+        done.get_by_role('button', name='Done').click()
+        lc = b.new_context(viewport={'width': 1280, 'height': 900}); lp = lc.new_page()
+        lp.on('pageerror', lambda e: errors.append('paper: ' + str(e)))
+        lc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        sign_in(lp, 'paper@test.dev', temp, 'paper-pass-2026')
+        expect(lp.get_by_role('heading', level=1)).to_contain_text('Dr. Ritu', timeout=15000)
+        lp.goto(BASE + '/#patients'); lp.get_by_role('button', name='New patient').first.click()
+        nd = lp.get_by_role('dialog', name='New patient')
+        nd.get_by_label('Mobile number').press_sequentially('9812300031'); nd.get_by_label('Full name').press_sequentially('Kamla Devi')
+        nd.get_by_label('Age').press_sequentially('67')
+        nd.get_by_role('radio', name='Female').or_(nd.get_by_role('button', name='Female', exact=True)).first.click()
+        nd.get_by_role('checkbox').check(); nd.get_by_role('button', name='Add patient').click()
+        lp.get_by_role('button', name='Start session now').click()
+        expect(lp.get_by_text('Wrote it on paper?')).to_be_visible(timeout=10000)
+        expect(lp.get_by_role('button', name='Finish session')).to_be_disabled()  # no pain, no photo yet
+        # Laptop shows a QR; the phone opens it without signing in
+        with lp.expect_response(lambda r: r.url.endswith('/api/snap') and r.request.method == 'POST') as rr:
+            lp.get_by_role('button', name='Snap from phone').click()
+        tok = rr.value.json()['token']
+        expect(lp.get_by_role('img', name='QR code to open on your phone')).to_be_visible()
+        pc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pp = pc.new_page()
+        pp.on('pageerror', lambda e: errors.append('paper phone: ' + str(e)))
+        pp.goto(BASE + '/?snap=' + tok)
+        expect(pp.get_by_text('Prescription for Kamla')).to_be_visible(timeout=15000)
+        pp.get_by_label('Prescription photo').set_input_files(PHOTO)
+        expect(pp.get_by_role('slider', name='Top left corner')).to_be_visible(timeout=15000)
+        pp.get_by_role('button', name='Next').click()
+        expect(pp.get_by_role('img', name='Prescription, straightened')).to_be_visible(timeout=15000)
+        pp.get_by_role('button', name='Send to laptop').click()
+        expect(pp.get_by_text('Sent. Page 1 is on your laptop.')).to_be_visible(timeout=15000)
+        expect(lp.get_by_text('Got it. Page 1 is in the visit.')).to_be_visible(timeout=10000)
+        lp.get_by_role('button', name=re.compile('^Done')).click()
+        # Rules: the link needs no sign-in but shows only a first name; closing the QR ends it;
+        # a signed-in user of another clinic cannot read it; at most 6 photos; photos only
+        info = pp.evaluate("async t => (await fetch('/api/s/' + t)).json()", tok)
+        assert 'error' in info or (info['first'] == 'Kamla' and 'phone' not in info), info
+        assert pp.evaluate("async t => (await fetch('/api/s/' + t)).status", tok) == 410  # Done closed the link
+        assert call(admin, 'GET', 'snap/' + tok)['status'] in (403, 404)
+        pid = [x for x in call(lp, 'GET', 'data')['body']['patient'] if x['name'] == 'Kamla Devi'][0]['id']
+        tok2 = call(lp, 'POST', 'snap', {'patientId': pid})['body']['token']
+        info = pp.evaluate("async t => (await fetch('/api/s/' + t)).json()", tok2)
+        assert info['first'] == 'Kamla' and 'phone' not in info and info['sent'] == 0 and info['max'] == 6, info
+        bad_type = pp.evaluate("async t => (await fetch('/api/s/' + t, { method: 'PUT', headers: { 'X-Sahaj': '1', 'Content-Type': 'text/html' }, body: '<b>x</b>' })).status", tok2)
+        assert bad_type == 415, bad_type
+        n_ok = pp.evaluate("""async t => { let ok = 0, last = 0;
+            const img = new Blob([new Uint8Array([255,216,255,224,0,16,74,70,73,70])], { type: 'image/jpeg' });
+            for (let i = 0; i < 7; i++) { const r = await fetch('/api/s/' + t, { method: 'PUT', headers: { 'X-Sahaj': '1', 'Content-Type': 'image/jpeg' }, body: img }); last = r.status; if (r.ok) ok++ }
+            return [ok, last] }""", tok2)
+        assert n_ok == [6, 409], n_ok
+        call(lp, 'DELETE', 'snap/' + tok2)
+        # Page 2 straight from the laptop
+        lp.get_by_label('Prescription photo').set_input_files(PHOTO)
+        lp.get_by_role('dialog', name='Fit the corners to the paper').get_by_role('button', name='Next').click()
+        lp.get_by_role('button', name='Add page 2').click()
+        expect(lp.get_by_text('2 pages · saved to Kamla')).to_be_visible(timeout=10000)
+        lp.get_by_role('group', name='Next visit').first.get_by_role('button', name='1 week').click()
+        lp.screenshot(path='tests/shots/paper-rx-visit.png')
+        # WhatsApp: a link to a page with just the photos, the clinic and the next visit
+        with lc.expect_page() as wa:
+            lp.get_by_role('button', name='Send to Kamla on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        assert 'Namaste Kamla, here is your prescription from Dr. Ritu Paper' in url and 'Next visit:' in url, url[:300]
+        rx = re.search(r'\?rx=([A-Za-z0-9_-]+)', url).group(1)
+        view = pp.evaluate("async t => (await fetch('/api/rx/' + t)).json()", rx)
+        assert view['first'] == 'Kamla' and len(view['files']) == 2 and view['next'] == iso(TODAY + datetime.timedelta(days=7)), view
+        pp.goto(BASE + '/?rx=' + rx); expect(pp.get_by_text('Namaste Kamla')).to_be_visible(timeout=15000)
+        expect(pp.get_by_role('img', name=re.compile('^Your prescription, Page 1'))).to_be_visible()
+        pp.screenshot(path='tests/shots/paper-rx-patient.png', full_page=True)
+        other = pp.evaluate("async ([t, f]) => (await fetch('/api/rx/' + t + '/files/' + f)).status", [rx, 'f_0000000000000000'])
+        assert other == 404, other
+        # Finish with only the photo: no pain score needed; the follow-up is booked
+        expect(lp.get_by_role('button', name='Finish session')).to_be_enabled()
+        lp.get_by_role('button', name='Finish session').click()
+        fd = lp.get_by_role('dialog', name=re.compile('^Finish session'))
+        expect(fd.get_by_role('group', name='Next visit').get_by_role('button', name='1 week')).to_be_visible()
+        fd.get_by_role('button', name=re.compile('^Mark ₹')).click()
+        lp.wait_for_timeout(2500)
+        data = call(lp, 'GET', 'data')['body']
+        ses = [x for x in data['session'] if x['patientId'] == pid][0]
+        assert len(ses['rx']) == 2 and ses['note'] == 'Handwritten notes.', ses
+        nxt = [a for a in data['appointment'] if a['status'] == 'booked' and a['patientId'] == pid]
+        assert len(nxt) == 1 and nxt[0]['date'] == iso(TODAY + datetime.timedelta(days=7)), nxt
+        # History shows the photos; the next visit offers "Last time you wrote"
+        assert all(f.get('rx') and f['label'] == 'Prescription' for f in data['file'] if f['id'] in ses['rx'])
+        pc.close(); lc.close()
+
     @step('Admin console on a phone')
     def _():
         ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, storage_state=admin_ctx.storage_state()).new_page()

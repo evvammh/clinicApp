@@ -10,8 +10,13 @@ import { Calendar } from './pages/Calendar'
 import { Login, SetPassword, Splash } from './pages/Login'
 import { FigureSheet } from './pages/FigureSheet'
 import { PatientPlan } from './pages/PatientPlan'
+import { RxView, SnapPage } from './pages/PaperPages'
 
-const planToken = new URLSearchParams(location.search).get('plan')
+const query = new URLSearchParams(location.search)
+const planToken = query.get('plan')
+const snapToken = query.get('snap')
+const rxToken = query.get('rx')
+const publicPage = !!(planToken || snapToken || rxToken)
 import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
@@ -27,7 +32,7 @@ export default function App() {
   const mode = useApp((s) => s.mode)
   const boot = useApp((s) => s.boot)
 
-  useEffect(() => { if (!planToken) void boot() }, [boot])
+  useEffect(() => { if (!publicPage) void boot() }, [boot])
 
   useEffect(() => {
     const onHash = () => {
@@ -39,6 +44,8 @@ export default function App() {
   }, [go, onboarded])
 
   if (planToken) return <PatientPlan token={planToken} />
+  if (snapToken) return <SnapPage token={snapToken} />
+  if (rxToken) return <RxView token={rxToken} />
   if (location.search.includes('figures')) return <FigureSheet />
   if (mode === 'loading') return <Splash />
   if (mode === 'login') return <Login />

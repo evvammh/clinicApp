@@ -16,7 +16,7 @@ export type View = 'onboarding' | 'today' | 'session' | 'patients' | 'patient' |
 export const VIEWS: View[] = ['onboarding', 'today', 'session', 'patients', 'patient', 'calendar', 'billing', 'reports', 'settings']
 
 export type Role = 'owner' | 'physio' | 'desk'
-export interface FileMeta { id: string; patientId: string; name: string; type: string; size: number; at: string; by: string; label?: string }
+export interface FileMeta { id: string; patientId: string; name: string; type: string; size: number; at: string; by: string; label?: string; /** a photo of a handwritten prescription */ rx?: boolean }
 export interface ReminderRow { appointment_id: string; status: string; sent_at: string }
 
 export interface Draft {
@@ -42,6 +42,10 @@ export interface Draft {
   vit?: Vitals
   /** Dental: plan steps with a sitting done in this visit */
   txDone?: string[]
+  /** Photos of the prescription the doctor wrote by hand (file ids, page order) */
+  rx?: string[]
+  /** Book the next visit this many days from today when the visit is finished */
+  followUp?: number
 }
 
 export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean }
@@ -445,7 +449,8 @@ export const useApp = create<State>((set, get) => ({
     const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
     const rec = {
       id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
-      modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], ...(physio && d.investigations.length ? { investigations: d.investigations } : {}), note: d.note || (physio ? 'Session completed.' : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || 'Visit completed.'), by: s.user?.name ?? s.clinic.doctor,
+      modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], ...(physio && d.investigations.length ? { investigations: d.investigations } : {}), note: d.note || (physio ? (d.rx?.length && d.pain == null ? 'Handwritten notes.' : 'Session completed.') : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || (d.rx?.length ? 'Handwritten prescription.' : 'Visit completed.')), by: s.user?.name ?? s.clinic.doctor,
+      ...(d.rx?.length ? { rx: d.rx } : {}),
       ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(d.vit && Object.values(d.vit).some((x) => x !== undefined) ? { vit: d.vit } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
     }
     set({
@@ -455,6 +460,11 @@ export const useApp = create<State>((set, get) => ({
       draft: null, checkoutOpen: false,
     })
     bump(get, set)
+    if (d.followUp) {
+      const a = s.appointments.find((x) => x.id === d.apptId)
+      const date = new Date(Date.UTC(+TODAY.slice(0, 4), +TODAY.slice(5, 7) - 1, +TODAY.slice(8, 10) + d.followUp)).toISOString().slice(0, 10)
+      get().book({ patientId: p.id, date, time: a?.time ?? '10:00', mins: a?.mins ?? 15, kind: physio ? 'Session' : 'Review' })
+    }
     const prev = p.sessions[p.sessions.length - 1]
     set({ celebration: { patientId: p.id, name: p.name, used: pkg?.used, total: pkg?.total, painFrom: prev?.pain, painTo: rec.pain, romFrom: p.region === d.region ? prev?.rom : undefined, romTo: d.rom, romLabel: REGIONS[d.region].rom, paid: total, next: d.next, physio } })
   },

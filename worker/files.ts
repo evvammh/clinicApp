@@ -23,7 +23,7 @@ export async function uploadFile(req: Request, env: Env, s: Session, url: URL) {
   const id = 'f_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16)
   await env.FILES.put(`${s.clinicId}/${id}`, body, { metadata: { type, name } })
   const label = cleanLabel(url.searchParams.get('label'))
-  const meta = { id, patientId, name, type, size: body.byteLength, at: new Date().toISOString(), by: s.name, ...(label ? { label } : {}) }
+  const meta = { id, patientId, name, type, size: body.byteLength, at: new Date().toISOString(), by: s.name, ...(label ? { label } : {}), ...(url.searchParams.get('rx') === '1' ? { rx: true } : {}) }
   await env.DB.prepare(`INSERT INTO records (clinic_id, kind, id, data, updated_by) VALUES (?, 'file', ?, ?, ?)`).bind(s.clinicId, id, JSON.stringify(meta), s.userId).run()
   await audit(env, s, 'upload', 'file', id)
   return json(meta)

@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 
 /** Must match API_VERSION in worker/util.ts. */
-export const CLIENT_VERSION = 4
+export const CLIENT_VERSION = 5
 
 /** A page opened before an update talks to a newer server: reload once to get the new app. Only at boot and sign-in, never mid-work. */
 export function reloadIfOutdated(res: Response) {

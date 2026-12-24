@@ -14,6 +14,7 @@
 import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
 import { deleteFile, labelFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
+import { createRxLink, createSnap, endSnap, rxImage, rxView, snapInfo, snapStatus, snapUpload } from './rx'
 import { adminRoute, ownerSubscription, planFor } from './plans'
 import { API_VERSION, audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
 
@@ -76,6 +77,16 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     if (!body) return json({ error: 'Not found.' }, 404)
     return new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } })
   }
+
+  // Public: the doctor's phone sending prescription photos into a visit open on the laptop (one-time link)
+  const sn = p.match(/^\/api\/s\/([A-Za-z0-9_-]{20,40})$/)
+  if (sn && m === 'GET') return snapInfo(env, sn[1])
+  if (sn && m === 'PUT') return snapUpload(req, env, sn[1])
+  // Public: a patient's handwritten prescription, opened from WhatsApp
+  const rv = p.match(/^\/api\/rx\/([A-Za-z0-9_-]{20,40})$/)
+  if (rv && m === 'GET') return rxView(env, rv[1])
+  const ri = p.match(/^\/api\/rx\/([A-Za-z0-9_-]{20,40})\/files\/(f_[A-Za-z0-9_-]{1,40})$/)
+  if (ri && m === 'GET') return rxImage(env, ri[1], ri[2])
 
   const s = await currentSession(req, env)
   if (!s) return json({ error: 'Please sign in.' }, 401)
@@ -284,6 +295,13 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (fm && m === 'GET') return readFile(env, s, fm[1])
   if (fm && m === 'DELETE') return deleteFile(env, s, fm[1])
   if (fm && m === 'PATCH') return labelFile(req, env, s, fm[1])
+
+  // ----- handwritten prescriptions -----
+  if (p === '/api/snap' && m === 'POST') return clinical ? createSnap(req, env, s) : json({ error: 'Only the doctor can do this.' }, 403)
+  const st = p.match(/^\/api\/snap\/([A-Za-z0-9_-]{20,40})$/)
+  if (st && m === 'GET') return snapStatus(env, s, st[1])
+  if (st && m === 'DELETE') return endSnap(env, s, st[1])
+  if (p === '/api/rx-link' && m === 'POST') return clinical ? createRxLink(req, env, s) : json({ error: 'Only the doctor can send prescriptions.' }, 403)
 
   // ----- reminders -----
   if (p === '/api/reminders' && m === 'GET') {

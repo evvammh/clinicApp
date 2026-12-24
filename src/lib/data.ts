@@ -188,6 +188,8 @@ export interface SessionRecord {
   vit?: Vitals
   /** Dental: treatment sittings done in this visit */
   txDone?: { label: string; amount: number }[]
+  /** Photos of the prescription written by hand (file ids) */
+  rx?: string[]
 }
 
 /** Gynae and antenatal details for one visit. Dates are YYYY-MM-DD. */
