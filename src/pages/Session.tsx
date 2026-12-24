@@ -519,6 +519,9 @@ function ConsultSession() {
   const advice = merge(ct.advice.map((a) => a.en), favs.advice, d.advice)
   const favMeds = [...ct.meds, ...(favs.meds ?? []).filter((m) => !ct.meds.some((x) => x.name.toLowerCase() === m.name.toLowerCase()))]
   const adviceText = (en: string) => (hi ? ct.advice.find((a) => a.en === en)?.hi ?? en : en)
+  // With a handwritten prescription attached, typing is optional: the typed sections fold away
+  const [typed, setTyped] = useState(false)
+  const showTyped = !d.rx?.length || typed || d.meds.length > 0 || d.complaints.length > 0 || !!d.dx || d.investigations.length > 0 || d.advice.length > 0
 
   // New medicine form
   const [mName, setMName] = useState('')
@@ -551,6 +554,7 @@ function ConsultSession() {
           {s.clinic.type === 'gynae' && <><GynaeCard p={p} /><GynaeSessionExtras p={p} /></>}
           {s.clinic.type === 'general' && <><ConditionsCard p={p} /><VitalsCard p={p} /><ChronicTrends p={p} current={d.vit} /></>}
           {s.clinic.type === 'paeds' && <><PaedsCard p={p} /><VaxCard p={p} /></>}
+          {showTyped ? (<>
           <Card>
             <CardTitle right={s.ai && s.aiPlugins.dictation && s.mode === 'demo' && <Button size="sm" variant={d.dictated ? 'secondary' : 'primary'} onClick={() => s.updateDraft({ dictated: true, complaints: [...new Set([...d.complaints, ...ct.complaints.slice(0, 2)])] })}><Mic size={15} />{d.dictated ? 'Dictated' : 'Dictate'}</Button>}>Complaints</CardTitle>
             <div className="flex flex-wrap gap-2">{complaints.map((c) => <Chip key={c} on={d.complaints.includes(c)} onClick={() => s.updateDraft({ complaints: toggle(d.complaints, c) })}>{c}</Chip>)}</div>
@@ -610,8 +614,14 @@ function ConsultSession() {
             <div className="flex flex-wrap gap-2">{advice.map((a) => <Chip key={a} on={d.advice.includes(a)} onClick={() => s.updateDraft({ advice: toggle(d.advice, a) })}>{a}</Chip>)}</div>
             <AddBox label="Add advice" placeholder="Type advice for the patient" onAdd={(v) => { if (!d.advice.includes(v)) s.updateDraft({ advice: [...d.advice, v] }); s.rememberFav('advice', v) }} />
           </Card>
+          </>) : (
+            <button type="button" onClick={() => setTyped(true)} className="rounded-[22px] border border-dashed border-line-2 p-4 text-left text-[14px] text-ink-2 hover:border-accent hover:text-ink flex items-center gap-3">
+              <Plus size={17} className="text-accent shrink-0" /><span><strong className="font-semibold">Also type complaints, diagnosis or medicines</strong><span className="block text-[12.5px] text-ink-3 mt-0.5">Optional. Your handwritten prescription is enough to finish this {ct.visitWord}.</span></span>
+            </button>
+          )}
         </div>
         <div className="xl:sticky xl:top-[88px] flex flex-col gap-3">
+          {showTyped && <>
           <div className="flex items-center justify-between"><h2 className="text-[15px] font-semibold">Prescription</h2>
             <Segmented value={s.lang} onChange={s.setLang} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी' }]} /></div>
           <article className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Prescription">
@@ -636,6 +646,7 @@ function ConsultSession() {
             <Button onClick={share}><Send size={16} />WhatsApp</Button>
             <Button onClick={() => (s.mode === 'app' ? printSheet() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
           </div>
+          </>}
           {s.clinic.type === 'general' && <HealthShare p={p} meds={d.meds} vit={d.vit} />}
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)}>Finish visit and bill</Button>
         </div>
