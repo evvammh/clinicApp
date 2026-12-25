@@ -137,7 +137,9 @@ interface State {
   removeExercise: (id: string) => void
   cycleFreq: (id: string) => void
   openCheckout: (o: boolean) => void
-  completeSession: (mode: Invoice['mode'], sellPkgId?: string, opts?: { consult?: boolean }) => void
+  completeSession: (mode: Invoice['mode'], sellPkgId?: string, opts?: { consult?: boolean; date?: string; pay?: 'due' | 'free'; quiet?: boolean }) => void
+  /** A visit left open from an earlier day really happened: record it on its own date, with how it was paid. */
+  recordLeftover: (apptId: string, pay: Invoice['mode'] | 'due' | 'free') => void
   patchPatient: (id: string, patch: Partial<Patient>) => void
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
   addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string }) => string
@@ -365,6 +367,25 @@ export const useApp = create<State>((set, get) => ({
     set({ appointments: s.appointments.map((x) => (x.id === apptId ? { ...x, status: 'done', closed: true } : x)), parked: s.parked.filter((d) => d.apptId !== apptId), draft: s.draft?.apptId === apptId ? null : s.draft })
     bump(get, set)
   },
+  recordLeftover: (apptId, pay) => {
+    if (get().blocked()) return
+    const s = get()
+    const a = s.appointments.find((x) => x.id === apptId)
+    const p = a && s.patients.find((x) => x.id === a.patientId)
+    if (!a || !p) return
+    const last = p.sessions[p.sessions.length - 1]
+    // Notes typed on this device are kept; otherwise the visit is recorded as seen
+    const d: Draft = (s.draft?.apptId === apptId ? s.draft : s.parked.find((x) => x.apptId === apptId)) ?? {
+      startedAt: Date.parse(a.startedAt ?? new Date().toISOString()), apptId, patientId: p.id, region: p.region, pain: null, rom: last?.rom ?? Math.round(REGIONS[p.region].normal * 0.5),
+      modalities: [], exercises: p.current.map((e) => ({ ...e })), note: '', next: 'In 2 days', dictated: false, complaints: [], dx: '', meds: [], investigations: [], advice: [],
+    }
+    const keep = s.draft && s.draft.apptId !== apptId ? s.draft : null
+    set({ draft: d, parked: s.parked.filter((x) => x.apptId !== apptId) })
+    get().completeSession(pay === 'due' || pay === 'free' ? 'Cash' : pay, undefined, { date: a.date, pay: pay === 'due' || pay === 'free' ? pay : undefined, quiet: true })
+    set({ draft: keep })
+    const day = new Date(a.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+    get().toast(`${p.name.split(' ')[0]}'s ${CLINIC_TYPES[s.clinic.type].visitWord} on ${day} recorded${pay === 'due' ? ' · payment due' : ''}`)
+  },
   markArrived: (apptId) => {
     set({ appointments: get().appointments.map((a) => (a.id === apptId ? { ...a, status: 'arrived' } : a)) })
     bump(get, set)
@@ -445,21 +466,24 @@ export const useApp = create<State>((set, get) => ({
     if (!physio && (opts?.consult ?? today.length === 0)) items.push({ label: 'Consultation', amount: s.fee })
     today.forEach((l) => items.push({ label: l.label, amount: l.amount }))
     const tx = today.length ? p.tx!.map((st) => (today.some((l) => l.stepId === st.id) ? { ...st, done: st.done + 1 } : st)) : p.tx
-    const total = items.reduce((a, b) => a + b.amount, 0)
-    const inv: Invoice = { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: TODAY, items, total, mode: total === 0 ? 'Package' : mode, status: 'paid' }
+    const on = opts?.date ?? TODAY
+    const total = opts?.pay === 'free' ? 0 : items.reduce((a, b) => a + b.amount, 0)
+    const due = opts?.pay === 'due' && total > 0
+    const inv: Invoice | null = opts?.pay === 'free' ? null : { id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), patientId: p.id, date: on, items, total, mode: total === 0 ? 'Package' : mode, status: due ? 'due' : 'paid' }
     const rec = {
-      id: uid('s_'), date: TODAY, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
+      id: uid('s_'), date: on, no: p.sessions.length + 1, pain: d.pain ?? p.sessions[p.sessions.length - 1]?.pain ?? 5, rom: d.rom,
       modalities: physio ? d.modalities : [], exercises: physio ? d.exercises : [], ...(physio && d.investigations.length ? { investigations: d.investigations } : {}), note: d.note || (physio ? (d.rx?.length && d.pain == null ? 'Handwritten notes.' : 'Session completed.') : [d.complaints.join(', '), d.dx].filter(Boolean).join(' · ') || (d.rx?.length ? 'Handwritten prescription.' : 'Visit completed.')), by: s.user?.name ?? s.clinic.doctor,
       ...(d.rx?.length ? { rx: d.rx } : {}),
       ...(physio ? {} : { complaints: d.complaints, dx: d.dx, meds: d.meds, investigations: d.investigations, advice: d.advice, ...(d.obs ? { obs: d.obs } : {}), ...(d.vit && Object.values(d.vit).some((x) => x !== undefined) ? { vit: d.vit } : {}), ...(today.length ? { txDone: today.map((l) => ({ label: l.label, amount: l.amount })) } : {}) }),
     }
     set({
-      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec], current: physio ? d.exercises : x.current, region: physio ? d.region : x.region, ...(tx ? { tx } : {}) } : x)),
+      patients: s.patients.map((x) => (x.id === p.id ? { ...x, pkg, sessions: [...x.sessions, rec].sort((a, b) => a.date.localeCompare(b.date) || a.no - b.no), current: physio ? d.exercises : x.current, region: physio ? d.region : x.region, ...(tx ? { tx } : {}), ...(due ? { balance: (x.balance ?? 0) + total } : {}) } : x)),
       appointments: s.appointments.map((a) => (a.id === d.apptId ? { ...a, status: 'done' } : a)),
-      invoices: [inv, ...s.invoices],
+      invoices: inv ? [inv, ...s.invoices] : s.invoices,
       draft: null, checkoutOpen: false,
     })
     bump(get, set)
+    if (opts?.quiet) return
     if (d.followUp) {
       const a = s.appointments.find((x) => x.id === d.apptId)
       const date = new Date(Date.UTC(+TODAY.slice(0, 4), +TODAY.slice(5, 7) - 1, +TODAY.slice(8, 10) + d.followUp)).toISOString().slice(0, 10)

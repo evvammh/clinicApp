@@ -1,8 +1,8 @@
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, Timer, CalendarPlus, ChevronRight, Clock, Package, Play, UserCheck, UserPlus, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check, Timer, CalendarPlus, ChevronRight, Clock, Package, Play, UserCheck, UserPlus, Wallet } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Empty, Ring, Sparkline, soft } from '../components/ui'
+import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Chip, Empty, Modal, Ring, Sparkline, soft } from '../components/ui'
 import { CLINIC_TYPES, TODAY, fmtDate, rupees, type Appointment, type Patient } from '../lib/data'
 import { useApp, useRole } from '../lib/store'
 import { TomorrowReminders } from '../components/Reminders'
@@ -221,21 +221,56 @@ function DayRibbon({ list }: { list: Appointment[] }) {
 /** A visit from an earlier day that was never finished: finish it now, or close it. */
 function Leftover({ a, name, canFinish, onFinish, onClose }: { a: Appointment; name: string; canFinish: boolean; onFinish: () => void; onClose: () => void }) {
   const { clinic } = useApp()
+  const [ask, setAsk] = useState(false)
   const word = CLINIC_TYPES[clinic.type].visitWord
   const day = fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'short' })
+  const first = name.split(' ')[0]
   const started = a.status === 'in-session'
   return (
     <li className="flex items-center gap-3 p-2.5 rounded-[16px] bg-warn-bg/50">
       <span className="w-10 h-10 rounded-[13px] flex items-center justify-center flex-none bg-warn-bg text-warn-ink"><Timer size={17} /></span>
       <span className="flex-1 min-w-0">
         <span className="block text-[13.5px] font-semibold">{started ? `${name}'s ${word} on ${day} wasn't finished` : `${name} checked in on ${day} but wasn't seen`}</span>
-        <span className="block text-[12px] text-ink-3">{started ? `Finish it to record the ${word} and bill, or close it` : `Start the ${word} now, or close it`}</span>
-        <span className="flex gap-2 mt-2">
-          {canFinish && <Button size="sm" variant="primary" onClick={onFinish}>{started ? `Finish ${word}` : `Start ${word}`}</Button>}
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label={`Close ${name}'s ${word} from ${day}`}>Close</Button>
+        <span className="block text-[12px] text-ink-3">{canFinish ? `Was ${first} seen that day?` : `Ask the doctor to record or close it`}</span>
+        <span className="flex flex-wrap gap-2 mt-2">
+          {canFinish && <Button size="sm" variant="primary" onClick={() => setAsk(true)} aria-label={`Yes, ${first} was seen on ${day}: record it`}><Check size={14} />Yes, record it</Button>}
+          {canFinish && <Button size="sm" onClick={onFinish}>{started ? 'Open and add notes' : `Start ${word} now`}</Button>}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label={`${first} was not seen on ${day}: close it`}>Not seen</Button>
         </span>
       </span>
+      {canFinish && <RecordLeftover open={ask} a={a} name={name} day={day} onClose={() => setAsk(false)} />}
     </li>
+  )
+}
+
+/** "Yes, they were seen": record the visit on its own date, and how it was paid. */
+function RecordLeftover({ open, a, name, day, onClose }: { open: boolean; a: Appointment; name: string; day: string; onClose: () => void }) {
+  const s = useApp()
+  const p = s.patients.find((x) => x.id === a.patientId)
+  const [pay, setPay] = useState<'Cash' | 'UPI' | 'Card' | 'due' | 'free'>('Cash')
+  const word = CLINIC_TYPES[s.clinic.type].visitWord
+  const pkgLeft = s.clinic.type === 'physio' && p?.pkg && p.pkg.used < p.pkg.total
+  const notes = s.draft?.apptId === a.id || s.parked.some((d) => d.apptId === a.id)
+  const options: { v: typeof pay; label: string }[] = [{ v: 'Cash', label: 'Cash' }, { v: 'UPI', label: 'UPI' }, { v: 'Card', label: 'Card' }, { v: 'due', label: 'Not paid yet' }, { v: 'free', label: 'No charge' }]
+  const save = () => { s.recordLeftover(a.id, pkgLeft ? 'Cash' : pay); onClose() }
+  return (
+    <Modal open={open} onClose={onClose} title={`Record ${name.split(' ')[0]}'s ${word} on ${day}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="hero" onClick={save}><Check size={16} />Record {word}</Button></>}>
+      <div className="flex flex-col gap-4">
+        <p className="text-[14px] text-ink-2">{notes ? `The notes you typed in that ${word} are kept.` : `It goes into ${name}'s history as seen on ${day}. You can add notes there later.`}</p>
+        {pkgLeft ? (
+          <div className="rounded-[16px] bg-ink/[.04] p-4 text-[14px]">Counts as session {p!.pkg!.used + 1} of {p!.pkg!.total} from {name.split(' ')[0]}'s package. Nothing to pay.</div>
+        ) : (
+          <div>
+            <div className="flex items-baseline justify-between mb-2"><span className="text-[13px] font-semibold text-ink-2">Fee</span><span className="num text-[18px] font-bold">{pay === 'free' ? rupees(0) : rupees(s.fee)}</span></div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="How was it paid">
+              {options.map((o) => <Chip key={o.v} on={pay === o.v} onClick={() => setPay(o.v)}>{o.label}</Chip>)}
+            </div>
+            {pay === 'due' && <p className="text-[12.5px] text-ink-3 mt-2">It shows under "owes" on Today until it is paid.</p>}
+          </div>
+        )}
+      </div>
+    </Modal>
   )
 }
 

@@ -389,29 +389,44 @@ def main():
 
         with step('Visits left open on an earlier day show on Today: finish one, close one', pg):
             data = pg.request.get(BASE + '/api/data').json()
-            pats = [p for p in data['patient'] if p.get('name')][:2]
-            y = iso(TODAY - datetime.timedelta(days=1)); y2 = iso(TODAY - datetime.timedelta(days=2))
-            for pid, st, d in [(pats[0]['id'], 'in-session', y), (pats[1]['id'], 'arrived', y2)]:
-                aid = 'a_left_' + st.replace('-', '')
+            pats = [p for p in data['patient'] if p.get('name')][:3]
+            assert len(pats) == 3, len(pats)
+            y = iso(TODAY - datetime.timedelta(days=1)); y2 = iso(TODAY - datetime.timedelta(days=2)); y3 = iso(TODAY - datetime.timedelta(days=3))
+            for pid, st, d, aid in [(pats[0]['id'], 'in-session', y, 'a_left_insession'), (pats[1]['id'], 'arrived', y2, 'a_left_arrived'), (pats[2]['id'], 'in-session', y3, 'a_left_record')]:
                 r = pg.evaluate("""async ([id, data]) => (await fetch('/api/records/appointment/' + id, { method: 'PUT', headers: { 'X-Sahaj': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) })).status""",
-                                [aid, {'id': aid, 'patientId': pid, 'date': d, 'time': '19:21', 'mins': 30, 'kind': 'Session', 'status': st, 'startedAt': y + 'T13:51:17.006Z' if st == 'in-session' else None}])
+                                [aid, {'id': aid, 'patientId': pid, 'date': d, 'time': '19:21', 'mins': 30, 'kind': 'Session', 'status': st, 'startedAt': d + 'T13:51:17.006Z' if st == 'in-session' else None}])
                 assert r == 200, r
             pg.reload(); pg.evaluate("location.hash='today'")
             first0 = pats[0]['name'].split(' ')[0]
-            row = pg.get_by_role('listitem').filter(has_text=re.compile("wasn't finished"))
-            expect(row).to_contain_text(pats[0]['name'], timeout=15000)
+            row = pg.get_by_role('listitem').filter(has_text=re.compile(f"{re.escape(pats[0]['name'])}'s session on .* wasn't finished"))
+            expect(row).to_be_visible(timeout=15000)
             expect(pg.get_by_role('listitem').filter(has_text='checked in on')).to_contain_text(pats[1]['name'])
             pg.screenshot(path=str(SHOTS / 'leftovers.png'), full_page=True)
-            pg.get_by_role('button', name=f"Close {pats[1]['name']}'s session from", exact=False).click()
+            # "Not seen" clears it without recording anything
+            pg.get_by_role('button', name=re.compile(f"^{re.escape(pats[1]['name'].split(' ')[0])} was not seen on .*: close it$")).click()
             expect(pg.get_by_role('listitem').filter(has_text='checked in on')).to_have_count(0)
-            row.get_by_role('button', name='Finish session').click()
+            # "Yes, record it": the visit goes on its own date, with how it was paid
+            first2 = pats[2]['name'].split(' ')[0]
+            pg.get_by_role('button', name=re.compile(f"^Yes, {re.escape(first2)} was seen on")).click()
+            rd = pg.get_by_role('dialog', name=re.compile(f"^Record {re.escape(first2)}'s session on"))
+            if rd.get_by_role('group', name='How was it paid').count():
+                rd.get_by_role('button', name='Not paid yet').click()
+            rd.get_by_role('button', name='Record session').click()
+            expect(pg.get_by_text(re.compile(f"{re.escape(first2)}'s session on .* recorded"))).to_be_visible()
+            row.get_by_role('button', name='Open and add notes').click()
             expect(pg.get_by_role('heading', level=1)).to_have_text(pats[0]['name'])
             expect(pg.get_by_text(re.compile(r'^00:0\d$')).first).to_be_visible()  # a fresh clock, not 20 hours
             pg.get_by_role('button', name='Queue').click()
             expect(pg.get_by_role('region', name=re.compile('^In session now'))).to_contain_text(pats[0]['name'])
             expect(pg.get_by_role('listitem').filter(has_text=re.compile("wasn't finished"))).to_have_count(0)
             pg.wait_for_timeout(1500)
-            ap = {a['id']: a for a in pg.request.get(BASE + '/api/data').json()['appointment']}
+            all_ = pg.request.get(BASE + '/api/data').json()
+            ap = {a['id']: a for a in all_['appointment']}
+            assert ap['a_left_record']['status'] == 'done' and not ap['a_left_record'].get('closed'), ap['a_left_record']
+            rec = [x for x in all_['session'] if x['patientId'] == pats[2]['id'] and x['date'] == y3]
+            assert len(rec) == 1, rec
+            invs = [i for i in all_['invoice'] if i['patientId'] == pats[2]['id'] and i['date'] == y3]
+            assert len(invs) == 1 and (invs[0]['status'] == 'due' or invs[0]['total'] == 0), invs
             assert ap['a_left_arrived']['status'] == 'done' and ap['a_left_arrived'].get('closed') is True, ap['a_left_arrived']
             assert ap['a_left_insession']['date'] == iso(TODAY) and ap['a_left_insession']['status'] == 'in-session', ap['a_left_insession']
 
