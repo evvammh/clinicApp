@@ -143,7 +143,7 @@ function BillButtons({ invId }: { invId: string }) {
       {p.phone && <Button variant="secondary" className="flex-1" onClick={() => void sendBill(inv)}><Receipt size={16} />Send bill</Button>}
       <Button variant="secondary" className="flex-1" onClick={() => printBill()}><Printer size={16} />Print bill</Button>
       {/* the sheet the printer copies; kept off screen */}
-      <div className="fixed -left-[10000px] top-0 w-[620px]" aria-hidden="true"><BillSheet clinic={s.clinic} patient={{ name: p.name, age: p.age, sex: p.sex, dob: p.dob }} bill={inv} sig={sig} /></div>
+      <div className="fixed -left-[10000px] top-0 w-[620px]" aria-hidden="true"><BillSheet clinic={s.clinic} patient={{ name: p.name, age: p.age, sex: p.sex, dob: p.dob }} bills={[inv]} sig={sig} /></div>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarPlus, ChevronRight, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
 import { PatientFiles } from '../components/PatientFiles'
@@ -105,6 +105,11 @@ export function PatientProfile() {
   const upcoming = appointments.filter((a) => a.patientId === p.id && a.date >= TODAY && (a.status === 'booked' || a.status === 'arrived')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const myInv = invoices.filter((i) => i.patientId === p.id)
   const [billOpen, setBillOpen] = useState<Invoice | null>(null)
+  const [billMany, setBillMany] = useState<Invoice[] | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const pickedInv = myInv.filter((i) => picked.includes(i.id))
+  const myDue = myInv.filter((i) => i.status === 'due')
   const todayLive = appointments.find((a) => a.patientId === p.id && a.date === TODAY && a.status === 'in-session')
   const todayArrived = upcoming.find((a) => a.date === TODAY && a.status === 'arrived')
   const todayBooked = upcoming.find((a) => a.date === TODAY && a.status === 'booked')
@@ -245,18 +250,45 @@ export function PatientProfile() {
       {tab === 'billing' && (
         <Card pad={false}>
           {myInv.length === 0 && !p.pkg ? <Empty icon={<FileText size={22} />} title="No bills yet" /> : (
-            <ul className="divide-y divide-line">
-              {p.pkg && pkgInfo && <li className="p-5 flex flex-wrap justify-between gap-3"><div><div className="font-semibold">{pkgInfo.name}</div><div className="text-[12.5px] text-ink-3">Bought {fmtDate(p.pkg.boughtOn)} · {p.pkg.used} of {p.pkg.total} used</div></div><div className="num font-semibold">{rupees(p.pkg.paid)}</div></li>}
-              {myInv.map((i) => (
-                <li key={i.id}><button type="button" onClick={() => setBillOpen(i)} aria-label={`Open bill ${i.id}: print or send`} className="w-full text-left p-5 flex flex-wrap justify-between gap-3 hover:bg-ink/[.025]"><div><div className="font-semibold">{i.items.map((x) => x.label).join(', ')}</div><div className="text-[12.5px] text-ink-3">{i.id} · {fmtDate(i.date)} · {i.mode}</div></div>
-                  <div className="flex items-center gap-3"><span className="num font-semibold">{i.total ? rupees(i.total) : 'Prepaid'}</span>{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone="good">Paid</Badge>}<ChevronRight size={16} className="text-ink-4" /></div></button></li>
-              ))}
-            </ul>
+            <>
+              {myInv.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-line">
+                  <span className="text-[13px] text-ink-3">{picking ? 'Tick the visits to put on one bill' : `${myInv.length} bills`}</span>
+                  <div className="flex gap-2">
+                    {!picking && myDue.length > 1 && <Button size="sm" variant="primary" onClick={() => setBillMany(myDue)}>Bill all unpaid ({myDue.length}) · {rupees(myDue.reduce((a, b) => a + b.total, 0))}</Button>}
+                    <Button size="sm" variant={picking ? 'ghost' : 'secondary'} onClick={() => { setPicking(!picking); setPicked([]) }}>{picking ? 'Cancel' : 'Select visits'}</Button>
+                  </div>
+                </div>
+              )}
+              <ul className="divide-y divide-line">
+                {p.pkg && pkgInfo && <li className="p-5 flex flex-wrap justify-between gap-3"><div><div className="font-semibold">{pkgInfo.name}</div><div className="text-[12.5px] text-ink-3">Bought {fmtDate(p.pkg.boughtOn)} · {p.pkg.used} of {p.pkg.total} used</div></div><div className="num font-semibold">{rupees(p.pkg.paid)}</div></li>}
+                {myInv.map((i) => {
+                  const on = picked.includes(i.id)
+                  const row = <><div className="flex items-center gap-3 min-w-0">{picking && <span aria-hidden="true" className={`w-5 h-5 rounded-[6px] border-2 flex items-center justify-center shrink-0 ${on ? 'bg-accent border-accent text-white' : 'border-line-2'}`}>{on && <Check size={13} strokeWidth={3} />}</span>}<div className="min-w-0"><div className="font-semibold">{i.items.map((x) => x.label).join(', ')}</div><div className="text-[12.5px] text-ink-3">{i.id} · {fmtDate(i.date)} · {i.mode}</div></div></div>
+                    <div className="flex items-center gap-3"><span className="num font-semibold">{i.total ? rupees(i.total) : 'Prepaid'}</span>{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone="good">Paid</Badge>}{!picking && <ChevronRight size={16} className="text-ink-4" />}</div></>
+                  return (
+                    <li key={i.id}>{picking
+                      ? <button type="button" role="checkbox" aria-checked={on} onClick={() => setPicked(on ? picked.filter((x) => x !== i.id) : [...picked, i.id])} aria-label={`${i.id}, ${fmtDate(i.date)}, ${rupees(i.total)}`} className={`w-full text-left p-5 flex flex-wrap justify-between gap-3 ${on ? 'bg-accent/[.06]' : 'hover:bg-ink/[.025]'}`}>{row}</button>
+                      : <button type="button" onClick={() => setBillOpen(i)} aria-label={`Open bill ${i.id}: print or send`} className="w-full text-left p-5 flex flex-wrap justify-between gap-3 hover:bg-ink/[.025]">{row}</button>}</li>
+                  )
+                })}
+              </ul>
+              {picking && (
+                <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-line bg-surface/95 backdrop-blur rounded-b-[24px]">
+                  <span className="text-[13.5px]"><strong>{picked.length}</strong> selected{picked.length ? <> · <span className="num font-semibold">{rupees(pickedInv.reduce((a, b) => a + b.total, 0))}</span>{pickedInv.some((x) => x.status === 'due') ? <span className="text-warn-ink"> · {rupees(pickedInv.filter((x) => x.status === 'due').reduce((a, b) => a + b.total, 0))} due</span> : null}</> : null}</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => setPicked(picked.length === myInv.length ? [] : myInv.map((x) => x.id))}>{picked.length === myInv.length ? 'Clear' : 'All'}</Button>
+                    <Button size="sm" variant="primary" disabled={picked.length === 0} onClick={() => setBillMany(pickedInv)}>Make one bill</Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </Card>
       )}
 
       <BillDialog inv={billOpen} onClose={() => setBillOpen(null)} />
+      <BillDialog invs={billMany} onClose={() => { setBillMany(null); setPicking(false); setPicked([]) }} />
       {tab === 'files' && <PatientFiles patientId={p.id} patientName={p.name} />}
     </div>
   )

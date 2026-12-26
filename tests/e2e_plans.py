@@ -862,7 +862,7 @@ with sync_playwright() as p:
         expect(pp.get_by_role('link', name='Call the clinic')).to_have_attribute('href', 'tel:+919812300099')
         pp.screenshot(path='tests/shots/bill-patient.png', full_page=True)
         view = pp.evaluate("async t => (await fetch('/api/bill/' + t)).json()", tok)
-        assert set(view) == {'clinic', 'patient', 'bill'} and set(view['patient']) == {'name', 'age', 'sex', 'dob'}, view
+        assert set(view) == {'clinic', 'patient', 'bill', 'bills'} and set(view['patient']) == {'name', 'age', 'sex', 'dob'}, view
         assert pp.evaluate("async () => (await fetch('/api/bill/AAAAAAAAAAAAAAAAAAAAAAAA')).status") == 404
         # Collect it: the same link now shows a paid receipt, and sending again reuses the link
         dlg.get_by_role('button', name='Collect').click()
@@ -872,6 +872,47 @@ with sync_playwright() as p:
         expect(pp.get_by_role('link', name=re.compile('^Pay'))).to_have_count(0)
         again = call(bp, 'POST', 'bill-link', {'invoiceId': 'INV-T-DUE'})['body']['token']
         assert again == tok, (again, tok)
+        # Several visits on one bill: two more unpaid sessions, billed together from the patient's Bills tab
+        for n, (d, amt) in enumerate([(1, 600), (2, 750)]):
+            assert call(bp, 'PUT', f'records/invoice/INV-T-M{n}', {'data': {'id': f'INV-T-M{n}', 'patientId': pid, 'date': iso(TODAY - datetime.timedelta(days=d)), 'items': [{'label': 'Physiotherapy session', 'amount': amt}], 'total': amt, 'mode': 'Cash', 'status': 'due'}})['status'] == 200
+        bp.goto(BASE + '/#patients'); bp.reload(); bp.get_by_text('Kamla Devi').first.click()
+        bp.get_by_role('button', name='Bills', exact=True).click()
+        bp.get_by_role('button', name='Bill all unpaid (2) · ₹1,350').click()
+        md = bp.get_by_role('dialog', name='Bill for 2 visits')
+        expect(md.get_by_text('Amount due: ₹1,350')).to_be_visible()
+        expect(md.get_by_text(re.compile(r'^2 visits · '))).to_be_visible()
+        with bc.expect_page() as wa:
+            md.get_by_role('button', name='Send on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        assert 'your bill from Paper Physio for 2 visits: ₹1,350 due.' in url, url[:300]
+        mtok = re.search(r'\?bill=([A-Za-z0-9_-]+)', url).group(1)
+        mv = pp.evaluate("async t => (await fetch('/api/bill/' + t)).json()", mtok)
+        assert [x['id'] for x in mv['bills']] == ['INV-T-M1', 'INV-T-M0'], mv['bills']  # oldest first
+        pp.goto(BASE + '/?bill=' + mtok)
+        expect(pp.get_by_role('link', name='Pay ₹1,350 by UPI')).to_be_visible(timeout=15000)
+        pp.screenshot(path='tests/shots/bill-combined.png', full_page=True)
+        md.get_by_role('button', name='Close').or_(md.get_by_role('button', name='Cancel')).first.click() if md.get_by_role('button', name='Close').count() else bp.keyboard.press('Escape')
+        # Pick a paid and an unpaid one by hand: the bill shows what is paid and the balance due
+        bp.get_by_role('button', name='Select visits').click()
+        bp.get_by_role('checkbox', name=re.compile('^INV-T-DUE,')).click()
+        bp.get_by_role('checkbox', name=re.compile('^INV-T-M0,')).click()
+        expect(bp.get_by_text('₹600 due')).to_be_visible()
+        bp.get_by_role('button', name='Make one bill').click()
+        md = bp.get_by_role('dialog', name='Bill for 2 visits')
+        expect(md.get_by_text('Balance due')).to_be_visible()
+        expect(md.get_by_text('Amount due: ₹600')).to_be_visible()
+        bp.keyboard.press('Escape')
+        # Collect everything unpaid in one go from the combined bill
+        bp.get_by_role('button', name='Bill all unpaid (2) · ₹1,350').click()
+        md = bp.get_by_role('dialog', name='Bill for 2 visits')
+        md.get_by_role('button', name='Collect').click()
+        md.get_by_role('button', name='Mark ₹1,350 paid').click()
+        expect(bp.get_by_role('dialog', name='Receipt for 2 visits')).to_be_visible()
+        bp.wait_for_timeout(2500)
+        pp.reload(); expect(pp.get_by_role('heading', name='Your receipt')).to_be_visible(timeout=15000)
+        expect(pp.get_by_text('Paid in full · thank you')).to_be_visible()
+        assert call(bp, 'POST', 'bill-link', {'invoiceIds': ['INV-T-M0', paid['id'] + 'x']})['status'] == 404
         pc.close(); bc.close()
 
     @step('Admin console on a phone')
