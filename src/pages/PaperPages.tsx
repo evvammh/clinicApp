@@ -1,10 +1,12 @@
 // Two pages opened without signing in:
 // - SnapPage: the doctor's phone, from the QR on the laptop. Take a photo, it lands in the visit.
 // - RxView: the patient's prescription, from the WhatsApp link. See it, save it, call the clinic.
-import { AlertTriangle, Calendar, Camera, Check, Download, Loader2, Phone } from 'lucide-react'
+import { AlertTriangle, Calendar, Camera, Check, Download, IndianRupee, Loader2, Phone, Printer } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { RxEditor } from '../components/PaperRx'
+import { BillSheet, printBill, type BillClinic, type BillData, type BillPatient } from '../components/Bill'
+import { qrSvg, upiLink } from '../lib/plans'
 import { Button } from '../components/ui'
 import { applyMode, applyTheme } from '../lib/store'
 import { CLINIC_TYPES, type ClinicTypeKey } from '../lib/data'
@@ -143,6 +145,53 @@ export function RxView({ token }: { token: string }) {
         )}
         {tel && <a href={`tel:${tel}`} className="h-14 rounded-[18px] grad text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-card"><Phone size={18} />{t.call}</a>}
         <p className="text-[12px] text-ink-4 text-center">{rx.clinic}{rx.address ? ` · ${rx.address}` : ''}</p>
+      </main>
+    </div>
+  )
+}
+
+// ---------- the patient's bill ----------
+
+interface BillView { clinic: BillClinic & { type: string; signature: boolean; payqr: boolean }; patient: BillPatient; bill: BillData }
+
+export function BillPage({ token }: { token: string }) {
+  const [v, setV] = useState<BillView | null>(null)
+  const [err, setErr] = useState('')
+  const [qr, setQr] = useState('')
+  useEffect(() => {
+    applyMode('light')
+    document.title = 'Your bill'
+    fetch(`/api/bill/${encodeURIComponent(token)}`).then(async (r) => {
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error ?? 'This link could not be opened.')
+      themeFor(j.clinic.type); setV(j); document.title = `${j.clinic.name} · ${j.bill.status === 'due' ? 'bill' : 'receipt'} ${j.bill.id}`
+    }).catch((e) => setErr(e.message))
+  }, [token])
+  const pay = v && v.bill.status === 'due' && v.bill.total > 0 ? upiLink({ upi: v.clinic.upi ?? '', name: v.clinic.name }, `${v.clinic.name} ${v.bill.id}`, v.bill.total) : null
+  useEffect(() => { if (pay && !v?.clinic.payqr) void qrSvg(pay).then(setQr) }, [pay, v?.clinic.payqr])
+
+  if (err) return <Centre><div><AlertTriangle className="mx-auto text-warn-ink" /><p className="mt-3 text-[16px] max-w-[320px]">{err}</p></div></Centre>
+  if (!v) return <Centre><div className="text-ink-3 flex items-center gap-2"><Loader2 size={18} className="animate-spin" />Opening your bill…</div></Centre>
+  const due = v.bill.status === 'due'
+  const base = `/api/bill/${encodeURIComponent(token)}`
+  const payQr = due ? (v.clinic.payqr ? <img src={`${base}/payqr`} alt="Payment QR code" className="w-16 h-16 object-contain bg-white" /> : qr ? <div role="img" aria-label="UPI QR code" className="w-16 h-16 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: qr }} /> : null) : null
+  const tel = (v.clinic.phone ?? '').replace(/[^\d+]/g, '')
+  return (
+    <div className="min-h-full bg-bg">
+      <header className="grad text-white px-6 pt-8 pb-14">
+        <div className="max-w-[640px] mx-auto">
+          <div className="text-[13px] font-medium opacity-85">{v.clinic.name}</div>
+          <h1 className="text-[28px] font-bold tracking-[-0.03em] leading-tight mt-1">{due ? 'Your bill' : 'Your receipt'}</h1>
+          <p className="text-[14.5px] opacity-90 mt-1">{due ? `₹${v.bill.total.toLocaleString('en-IN')} to pay` : 'Paid · thank you'}</p>
+        </div>
+      </header>
+      <main className="max-w-[640px] mx-auto px-4 -mt-8 pb-12 flex flex-col gap-4">
+        <BillSheet clinic={v.clinic} patient={v.patient} bill={v.bill} sig={v.clinic.signature ? `${base}/signature` : null} payQr={payQr} className="shadow-card border border-line" />
+        {pay && <a href={pay} className="h-14 rounded-[18px] grad text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-card"><IndianRupee size={18} />Pay ₹{v.bill.total.toLocaleString('en-IN')} by UPI</a>}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <Button size="lg" className="sm:flex-1" onClick={() => printBill()}><Printer size={17} />Print or save as PDF</Button>
+          {tel && <a href={`tel:${tel}`} className="sm:flex-1 h-[52px] rounded-[15px] border border-line-2 bg-surface font-semibold text-[15px] flex items-center justify-center gap-2"><Phone size={17} />Call the clinic</a>}
+        </div>
       </main>
     </div>
   )

@@ -48,7 +48,7 @@ export interface Draft {
   followUp?: number
 }
 
-export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean }
+export interface Celebration { patientId: string; name: string; used?: number; total?: number; painFrom?: number; painTo: number; romFrom?: number; romTo: number; romLabel: string; paid: number; next: string; physio: boolean; invId?: string }
 
 export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 
@@ -490,7 +490,7 @@ export const useApp = create<State>((set, get) => ({
       get().book({ patientId: p.id, date, time: a?.time ?? '10:00', mins: a?.mins ?? 15, kind: physio ? 'Session' : 'Review' })
     }
     const prev = p.sessions[p.sessions.length - 1]
-    set({ celebration: { patientId: p.id, name: p.name, used: pkg?.used, total: pkg?.total, painFrom: prev?.pain, painTo: rec.pain, romFrom: p.region === d.region ? prev?.rom : undefined, romTo: d.rom, romLabel: REGIONS[d.region].rom, paid: total, next: d.next, physio } })
+    set({ celebration: { patientId: p.id, name: p.name, used: pkg?.used, total: pkg?.total, painFrom: prev?.pain, painTo: rec.pain, romFrom: p.region === d.region ? prev?.rom : undefined, romTo: d.rom, romLabel: REGIONS[d.region].rom, paid: total, next: d.next, physio, invId: inv?.id } })
   },
   book: (a) => {
     const s = get()

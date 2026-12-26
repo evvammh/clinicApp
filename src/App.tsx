@@ -10,13 +10,14 @@ import { Calendar } from './pages/Calendar'
 import { Login, SetPassword, Splash } from './pages/Login'
 import { FigureSheet } from './pages/FigureSheet'
 import { PatientPlan } from './pages/PatientPlan'
-import { RxView, SnapPage } from './pages/PaperPages'
+import { BillPage, RxView, SnapPage } from './pages/PaperPages'
 
 const query = new URLSearchParams(location.search)
 const planToken = query.get('plan')
 const snapToken = query.get('snap')
 const rxToken = query.get('rx')
-const publicPage = !!(planToken || snapToken || rxToken)
+const billToken = query.get('bill')
+const publicPage = !!(planToken || snapToken || rxToken || billToken)
 import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
@@ -46,6 +47,7 @@ export default function App() {
   if (planToken) return <PatientPlan token={planToken} />
   if (snapToken) return <SnapPage token={snapToken} />
   if (rxToken) return <RxView token={rxToken} />
+  if (billToken) return <BillPage token={billToken} />
   if (location.search.includes('figures')) return <FigureSheet />
   if (mode === 'loading') return <Splash />
   if (mode === 'login') return <Login />

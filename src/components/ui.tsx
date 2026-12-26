@@ -14,7 +14,7 @@ export function Button({ variant = 'secondary', size = 'md', className, children
       type="button"
       {...rest}
       className={clsx(
-        'relative inline-flex items-center justify-center gap-2 font-semibold transition-[background-color,box-shadow,transform,border-color] duration-200 active:scale-[.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap select-none',
+        'relative inline-flex items-center justify-center gap-2 font-semibold transition-[background-color,box-shadow,transform,border-color] duration-200 active:scale-[.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap select-none [&>svg]:shrink-0',
         size === 'sm' && 'h-9 px-3.5 text-[13px] rounded-[11px]',
         size === 'md' && 'h-11 px-4 text-sm rounded-[13px]',
         size === 'lg' && 'h-[52px] px-6 text-[15px] rounded-[15px]',

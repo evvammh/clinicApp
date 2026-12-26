@@ -37,3 +37,8 @@ export function withDr(name: string) {
   const n = name.trim()
   return /^dr\.?\s/i.test(n) ? n.replace(/^dr\.?\s*/i, 'Dr. ') : n ? `Dr. ${n}` : n
 }
+
+/** Qualifications and registration for printouts; only what the clinic has entered. */
+export function credentials(quals?: string, reg?: string) {
+  return [quals?.trim(), reg?.trim() ? `Reg. ${reg.trim()}` : ''].filter(Boolean).join(' · ')
+}

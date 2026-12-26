@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarPlus, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarPlus, ChevronRight, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
 import { PatientFiles } from '../components/PatientFiles'
@@ -7,7 +7,7 @@ import { SampleBanner } from '../components/SampleBanner'
 import { openWhatsApp } from '../lib/util'
 import { ExerciseFigure } from '../components/Figure'
 import { Avatar, Badge, Button, Card, CardTitle, Empty, Progress, Segmented } from '../components/ui'
-import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Patient, type SessionRecord, obsLine, pregnancyFrom } from '../lib/data'
+import { CLINIC_TYPES, REGIONS, TODAY, fmtDate, rupees, type Invoice, type Patient, type SessionRecord, obsLine, pregnancyFrom } from '../lib/data'
 import { fmtDate as fmtIso, todayIst } from '../lib/plans'
 import { DentalOverview } from '../components/Dental'
 import { GynaeOverview } from '../components/Gynae'
@@ -17,6 +17,7 @@ import { exById, useApp, useRole } from '../lib/store'
 import { reasonFor } from '../lib/util'
 import { ageShort } from '../lib/paeds'
 import { RxThumbs } from '../components/PaperRx'
+import { BillDialog } from '../components/Bill'
 
 type Filter = 'all' | 'package' | 'due' | 'new'
 
@@ -103,6 +104,7 @@ export function PatientProfile() {
   const pkgInfo = p.pkg ? packages.find((k) => k.id === p.pkg!.pkgId) : null
   const upcoming = appointments.filter((a) => a.patientId === p.id && a.date >= TODAY && (a.status === 'booked' || a.status === 'arrived')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const myInv = invoices.filter((i) => i.patientId === p.id)
+  const [billOpen, setBillOpen] = useState<Invoice | null>(null)
   const todayLive = appointments.find((a) => a.patientId === p.id && a.date === TODAY && a.status === 'in-session')
   const todayArrived = upcoming.find((a) => a.date === TODAY && a.status === 'arrived')
   const todayBooked = upcoming.find((a) => a.date === TODAY && a.status === 'booked')
@@ -246,14 +248,15 @@ export function PatientProfile() {
             <ul className="divide-y divide-line">
               {p.pkg && pkgInfo && <li className="p-5 flex flex-wrap justify-between gap-3"><div><div className="font-semibold">{pkgInfo.name}</div><div className="text-[12.5px] text-ink-3">Bought {fmtDate(p.pkg.boughtOn)} · {p.pkg.used} of {p.pkg.total} used</div></div><div className="num font-semibold">{rupees(p.pkg.paid)}</div></li>}
               {myInv.map((i) => (
-                <li key={i.id} className="p-5 flex flex-wrap justify-between gap-3"><div><div className="font-semibold">{i.items.map((x) => x.label).join(', ')}</div><div className="text-[12.5px] text-ink-3">{i.id} · {fmtDate(i.date)} · {i.mode}</div></div>
-                  <div className="flex items-center gap-3"><span className="num font-semibold">{i.total ? rupees(i.total) : 'Prepaid'}</span>{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone="good">Paid</Badge>}</div></li>
+                <li key={i.id}><button type="button" onClick={() => setBillOpen(i)} aria-label={`Open bill ${i.id}: print or send`} className="w-full text-left p-5 flex flex-wrap justify-between gap-3 hover:bg-ink/[.025]"><div><div className="font-semibold">{i.items.map((x) => x.label).join(', ')}</div><div className="text-[12.5px] text-ink-3">{i.id} · {fmtDate(i.date)} · {i.mode}</div></div>
+                  <div className="flex items-center gap-3"><span className="num font-semibold">{i.total ? rupees(i.total) : 'Prepaid'}</span>{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone="good">Paid</Badge>}<ChevronRight size={16} className="text-ink-4" /></div></button></li>
               ))}
             </ul>
           )}
         </Card>
       )}
 
+      <BillDialog inv={billOpen} onClose={() => setBillOpen(null)} />
       {tab === 'files' && <PatientFiles patientId={p.id} patientName={p.name} />}
     </div>
   )

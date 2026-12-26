@@ -21,6 +21,7 @@ import { exById, useApp, useRole } from '../lib/store'
 import { sendPlan } from '../lib/plan'
 import { openWhatsApp, reasonFor } from '../lib/util'
 import { FollowUp, PaperRxCard } from '../components/PaperRx'
+import { credentials } from '../lib/util'
 
 const NEXT = ['Tomorrow', 'In 2 days', 'In 3 days', 'Next week']
 const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
@@ -734,7 +735,4 @@ function prescriptionText({ clinic, doctor, creds, patient, d, hi, adviceText, v
 }
 
 
-/** Qualifications and registration for printouts; only what the clinic has entered. */
-function credentials(quals?: string, reg?: string) {
-  return [quals?.trim(), reg?.trim() ? `Reg. ${reg.trim()}` : ''].filter(Boolean).join(' · ')
-}
+

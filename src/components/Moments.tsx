@@ -1,4 +1,6 @@
-import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone, Send } from 'lucide-react'
+import { ArrowRight, CheckCheck, ChevronLeft, MoreVertical, Phone, Printer, Receipt, Send } from 'lucide-react'
+import { BillSheet, printBill, sendBill } from './Bill'
+import { useClinicImage } from './ClinicImages'
 import { sendPlan } from '../lib/plan'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
@@ -101,6 +103,7 @@ export function Celebration() {
                   <Button variant="secondary" onClick={() => void sendPlan(p, p.current, c.next, p.sessions[p.sessions.length - 1]?.investigations ?? [])}><Send size={16} />Send exercise plan on WhatsApp</Button>
                 ) : null
               })()}
+              {c.invId && c.paid > 0 && <BillButtons invId={c.invId} />}
               <div className="flex flex-wrap gap-2">
                 <Button className="flex-1" onClick={() => closeCelebration('today')}>Back to queue</Button>
                 {next && <Button variant="hero" className="flex-[1.4]" onClick={() => closeCelebration('next')}>Start {next.name.split(' ')[0]}<ArrowRight size={17} /></Button>}
@@ -124,6 +127,23 @@ function Delta({ label, from, to, unit, better }: { label: string; from?: number
         <span className="text-[26px] font-bold num leading-none">{to}<span className="text-[14px] text-ink-3 font-medium">{unit}</span></span>
       </div>
       {d != null && d !== 0 && <div className={good ? 'text-[12px] font-semibold text-good-ink mt-1' : 'text-[12px] font-semibold text-bad-ink mt-1'}>{good ? 'Better' : 'Worse'} by {Math.abs(d)}{unit === '°' ? '°' : ''}</div>}
+    </div>
+  )
+}
+
+/** After a visit: the bill to the patient on WhatsApp, or on paper. */
+function BillButtons({ invId }: { invId: string }) {
+  const s = useApp()
+  const sig = useClinicImage('signature')
+  const inv = s.invoices.find((i) => i.id === invId)
+  const p = inv && s.patients.find((x) => x.id === inv.patientId)
+  if (!inv || !p) return null
+  return (
+    <div className="flex flex-wrap gap-2">
+      {p.phone && <Button variant="secondary" className="flex-1" onClick={() => void sendBill(inv)}><Receipt size={16} />Send bill</Button>}
+      <Button variant="secondary" className="flex-1" onClick={() => printBill()}><Printer size={16} />Print bill</Button>
+      {/* the sheet the printer copies; kept off screen */}
+      <div className="fixed -left-[10000px] top-0 w-[620px]" aria-hidden="true"><BillSheet clinic={s.clinic} patient={{ name: p.name, age: p.age, sex: p.sex, dob: p.dob }} bill={inv} sig={sig} /></div>
     </div>
   )
 }

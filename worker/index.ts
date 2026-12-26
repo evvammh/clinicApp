@@ -14,6 +14,7 @@
 import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
 import { deleteFile, labelFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
+import { billImage, billView, createBillLink } from './bills'
 import { createRxLink, createSnap, endSnap, rxImage, rxView, snapInfo, snapStatus, snapUpload } from './rx'
 import { adminRoute, ownerSubscription, planFor } from './plans'
 import { API_VERSION, audit, json, readCookie, readJson, sameOrigin, type Env, type Session } from './util'
@@ -82,6 +83,11 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const sn = p.match(/^\/api\/s\/([A-Za-z0-9_-]{20,40})$/)
   if (sn && m === 'GET') return snapInfo(env, sn[1])
   if (sn && m === 'PUT') return snapUpload(req, env, sn[1])
+  // Public: a bill or receipt, opened from WhatsApp
+  const bv = p.match(/^\/api\/bill\/([A-Za-z0-9_-]{20,40})$/)
+  if (bv && m === 'GET') return billView(env, bv[1])
+  const bi = p.match(/^\/api\/bill\/([A-Za-z0-9_-]{20,40})\/(signature|payqr)$/)
+  if (bi && m === 'GET') return billImage(env, bi[1], bi[2] as 'signature' | 'payqr')
   // Public: a patient's handwritten prescription, opened from WhatsApp
   const rv = p.match(/^\/api\/rx\/([A-Za-z0-9_-]{20,40})$/)
   if (rv && m === 'GET') return rxView(env, rv[1])
@@ -301,6 +307,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const st = p.match(/^\/api\/snap\/([A-Za-z0-9_-]{20,40})$/)
   if (st && m === 'GET') return snapStatus(env, s, st[1])
   if (st && m === 'DELETE') return endSnap(env, s, st[1])
+  if (p === '/api/bill-link' && m === 'POST') return createBillLink(req, env, s)
   if (p === '/api/rx-link' && m === 'POST') return clinical ? createRxLink(req, env, s) : json({ error: 'Only the doctor can send prescriptions.' }, 403)
 
   // ----- reminders -----

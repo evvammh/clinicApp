@@ -818,6 +818,62 @@ with sync_playwright() as p:
         assert all(f.get('rx') and f['label'] == 'Prescription' for f in data['file'] if f['id'] in ses['rx'])
         pc.close(); lc.close()
 
+    @step('Bills: open from Billing, print, send on WhatsApp; the patient sees it live and can pay a due bill by UPI')
+    def _():
+        bc = b.new_context(viewport={'width': 1280, 'height': 900}); bp = bc.new_page()
+        bp.on('pageerror', lambda e: errors.append('bill: ' + str(e)))
+        bc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        sign_in(bp, 'paper@test.dev', 'paper-pass-2026')
+        expect(bp.get_by_role('heading', level=1)).to_contain_text('Dr. Ritu', timeout=15000)
+        data = call(bp, 'GET', 'data')['body']
+        pid = [x for x in data['patient'] if x['name'] == 'Kamla Devi'][0]['id']
+        paid = [i for i in data['invoice'] if i['patientId'] == pid][0]
+        # a due bill as well, and a UPI ID for the clinic so the patient can pay it
+        assert call(bp, 'PUT', 'records/invoice/INV-T-DUE', {'data': {'id': 'INV-T-DUE', 'patientId': pid, 'date': iso(TODAY), 'items': [{'label': 'Home visit', 'amount': 1250}], 'total': 1250, 'mode': 'Cash', 'status': 'due'}})['status'] == 200
+        clinic = call(bp, 'GET', 'me')['body']['clinic']
+        assert call(bp, 'PUT', 'clinic', {'name': clinic['name'], 'data': {**clinic['data'], 'upi': 'ritu@okaxis', 'phone': '+91 98123 00099'}})['status'] == 200
+        bp.goto(BASE + '/#billing'); bp.reload()
+        bp.get_by_role('button', name=f"Open bill {paid['id']}: print or send").click()
+        dlg = bp.get_by_role('dialog', name=f"Receipt {paid['id']}")
+        expect(dlg.get_by_role('article', name='Receipt')).to_contain_text('Kamla Devi')
+        expect(dlg.get_by_text('Paid by')).to_be_visible()
+        bp.evaluate("window.print = () => { window.__printed = (window.__printed || 0) + 1 }")
+        dlg.get_by_role('button', name='Print').click()
+        bp.wait_for_function("window.__printed === 1")
+        assert bp.evaluate("document.querySelector('#print-root .bill-sheet') !== null")
+        bp.keyboard.press('Escape')
+        bp.get_by_role('button', name='Open bill INV-T-DUE: print or send').click()
+        dlg = bp.get_by_role('dialog', name='Bill INV-T-DUE')
+        expect(dlg.get_by_text('Amount due: ₹1,250')).to_be_visible()
+        expect(dlg.get_by_text('Rupees One Thousand Two Hundred Fifty only')).to_be_visible()
+        with bc.expect_page() as wa:
+            dlg.get_by_role('button', name='Send on WhatsApp').click()
+        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        url = urllib.parse.unquote(wa.value.url); wa.value.close()
+        assert 'your bill from Paper Physio: ₹1,250 due. You can pay by UPI from the link.' in url, url[:300]
+        tok = re.search(r'\?bill=([A-Za-z0-9_-]+)', url).group(1)
+        pc = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pp = pc.new_page()
+        pp.on('pageerror', lambda e: errors.append('bill phone: ' + str(e)))
+        pp.goto(BASE + '/?bill=' + tok)
+        expect(pp.get_by_role('heading', name='Your bill')).to_be_visible(timeout=15000)
+        pay = pp.get_by_role('link', name='Pay ₹1,250 by UPI')
+        href = pay.get_attribute('href')
+        assert href.startswith('upi://pay?') and 'pa=ritu%40okaxis' in href and 'am=1250.00' in href, href
+        expect(pp.get_by_role('link', name='Call the clinic')).to_have_attribute('href', 'tel:+919812300099')
+        pp.screenshot(path='tests/shots/bill-patient.png', full_page=True)
+        view = pp.evaluate("async t => (await fetch('/api/bill/' + t)).json()", tok)
+        assert set(view) == {'clinic', 'patient', 'bill'} and set(view['patient']) == {'name', 'age', 'sex', 'dob'}, view
+        assert pp.evaluate("async () => (await fetch('/api/bill/AAAAAAAAAAAAAAAAAAAAAAAA')).status") == 404
+        # Collect it: the same link now shows a paid receipt, and sending again reuses the link
+        dlg.get_by_role('button', name='Collect').click()
+        dlg.get_by_role('button', name='Mark ₹1,250 paid').click()
+        bp.wait_for_timeout(2500)
+        pp.reload(); expect(pp.get_by_role('heading', name='Your receipt')).to_be_visible(timeout=15000)
+        expect(pp.get_by_role('link', name=re.compile('^Pay'))).to_have_count(0)
+        again = call(bp, 'POST', 'bill-link', {'invoiceId': 'INV-T-DUE'})['body']['token']
+        assert again == tok, (again, tok)
+        pc.close(); bc.close()
+
     @step('Admin console on a phone')
     def _():
         ph = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, storage_state=admin_ctx.storage_state()).new_page()
