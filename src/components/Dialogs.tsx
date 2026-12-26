@@ -168,18 +168,26 @@ export function NewPatientDialog() {
   const referrers = useApp((s) => s.clinic.referrers ?? [])
   const ctype = useApp((s) => s.clinic.type)
   const physio = ctype === 'physio'
-  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setCondition(''); setConsent(false); setRef('') } }, [newPatientOpen])
-  const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10 && consent
+  // Children: the date of birth, not an age in years (a 9-month-old is not "0"); growth charts and vaccines need it
+  const child = ctype === 'paeds'
+  const [dob, setDob] = useState('')
+  const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const dobOk = /^\d{4}-\d{2}-\d{2}$/.test(dob) && dob <= todayIso && dob >= '1990-01-01'
+  const yearsFrom = (d: string) => { const b = new Date(d + 'T00:00:00'), n = new Date(); return Math.max(0, n.getFullYear() - b.getFullYear() - (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate()) ? 1 : 0)) }
+  useEffect(() => { if (newPatientOpen) { setName(''); setPhone(''); setAge(''); setDob(''); setCondition(''); setConsent(false); setRef('') } }, [newPatientOpen])
+  const ok = name.trim().length > 1 && phone.replace(/\D/g, '').length >= 10 && consent && (!child || dobOk)
   return (
     <Modal open={newPatientOpen} onClose={() => setNewPatient(false)} title="New patient"
-      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: Number(age) || 30, sex, region, condition: condition.trim() || (physio ? `${region} pain` : 'Consultation'), consentAt: new Date().toISOString(), referredBy: ref.trim() || undefined }); go('patient', id) }}>Add patient</Button></>}>
+      footer={<><Button onClick={() => setNewPatient(false)}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => { const id = addPatient({ name: name.trim(), phone, age: child ? yearsFrom(dob) : Number(age) || 30, ...(child ? { dob } : {}), sex, region, condition: condition.trim() || (physio ? `${region} pain` : 'Consultation'), consentAt: new Date().toISOString(), referredBy: ref.trim() || undefined }); go('patient', id) }}>Add patient</Button></>}>
       <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
-        <Field label="Mobile number" hint="We'll look up their ABHA from this number when ABDM is connected.">
+        <Field label={child ? "Parent's mobile number" : 'Mobile number'} hint={child ? 'Reminders, vaccine dates and prescriptions go to this number on WhatsApp.' : "We'll look up their ABHA from this number when ABDM is connected."}>
           <Input inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
-        <Field label="Full name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="As on Aadhaar" /></Field>
+        <Field label={child ? "Child's full name" : 'Full name'}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={child ? 'e.g. Ishaan Verma' : 'As on Aadhaar'} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Age"><Input inputMode="numeric" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))} /></Field>
+          {child
+            ? <Field label="Date of birth"><Input type="date" max={todayIso} min="1990-01-01" value={dob} onChange={(e) => setDob(e.target.value)} /></Field>
+            : <Field label="Age"><Input inputMode="numeric" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))} /></Field>}
           <div className="flex flex-col gap-1.5"><span className="text-[12.5px] font-semibold text-ink-2">Sex</span>
             <Segmented size="md" value={sex} onChange={setSex} options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} /></div>
         </div>
@@ -194,7 +202,7 @@ export function NewPatientDialog() {
         </div>
         <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-ink/[.04] cursor-pointer">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 accent-[rgb(var(--accent))] flex-none" />
-          <span className="text-[13px] text-ink-2 leading-snug">The patient agrees that the clinic may keep their health records to treat them, and knows they can ask for a copy or for deletion.</span>
+          <span className="text-[13px] text-ink-2 leading-snug">{child ? "The parent or guardian agrees that the clinic may keep the child's health records to treat them, and knows they can ask for a copy or for deletion." : 'The patient agrees that the clinic may keep their health records to treat them, and knows they can ask for a copy or for deletion.'}</span>
         </label>
       </form>
     </Modal>

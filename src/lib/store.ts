@@ -142,7 +142,7 @@ interface State {
   recordLeftover: (apptId: string, pay: Invoice['mode'] | 'due' | 'free') => void
   patchPatient: (id: string, patch: Partial<Patient>) => void
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
-  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string }) => string
+  addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string; dob?: string }) => string
   collectDue: (invId: string, mode: Invoice['mode']) => void
 }
 
