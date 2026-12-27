@@ -487,9 +487,12 @@ def main():
             expect(pg.get_by_text('Saved. Reminders and WhatsApp now go to 98765 43210')).to_be_visible()
             expect(pg.get_by_role('link', name='98765 43210')).to_have_attribute('href', 'tel:9876543210')
             expect(pg.get_by_text('Allergic to penicillin')).to_be_visible()
-            pg.evaluate("window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null }")
+            pg.evaluate("window.__opened = []; window.__tabs = []; window.open = (u, name) => { window.__opened.push(String(u)); window.__tabs.push(String(name)); return null }; 0")
             pg.get_by_role('button', name='WhatsApp', exact=True).click()
-            assert any('wa.me/919876543210' in u for u in pg.evaluate('window.__opened')), pg.evaluate('window.__opened')
+            pg.get_by_role('button', name='WhatsApp', exact=True).click()
+            assert set(pg.evaluate('window.__tabs')) == {'sahaj-whatsapp'}, list(zip(pg.evaluate('window.__opened'), pg.evaluate('window.__tabs')))  # one WhatsApp tab, reused
+            opened = pg.evaluate('window.__opened')
+            assert any(u.startswith('https://web.whatsapp.com/send?phone=919876543210&text=') for u in opened), opened  # straight to WhatsApp Web, no app-or-web page
             wait_saved(pg)
             saved = next(x for x in pg.request.get(BASE + '/api/data').json()['patient'] if x['name'] == 'Offline Test')
             assert saved['phone'] == '98765 43210' and saved['age'] == 58 and saved['precaution'] == 'Allergic to penicillin', saved

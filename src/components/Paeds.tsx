@@ -11,7 +11,7 @@ import {
 } from '../lib/paeds'
 import { todayIst } from '../lib/plans'
 import { useApp, useRole } from '../lib/store'
-import { whatsappUrl } from '../lib/util'
+import { openWhatsApp } from '../lib/util'
 import { Badge, Button, Card, CardTitle, DecimalInput, Input, Segmented, Select } from './ui'
 
 const fmt = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
@@ -181,7 +181,7 @@ export function VaxCard({ p, editable = true }: { p: Patient; editable?: boolean
     const text = now.length
       ? `Hello, ${first}'s vaccines are due at ${s.clinic.name}: ${now.map((v) => v.label).join(', ')}. Please book a visit. Call ${s.clinic.phone}.`
       : next ? `Hello, ${first}'s next vaccines at ${s.clinic.name}: ${VACCINES.filter((v) => v.age === next.age).map((v) => v.label).join(', ')}, from ${fmt(vaxWindow(next, p.dob!).from)}. Call ${s.clinic.phone} to book.` : ''
-    if (text) window.open(whatsappUrl(p.phone, text), '_blank', 'noopener')
+    if (text) openWhatsApp(p.phone, text)
   }
   return (
     <Card>

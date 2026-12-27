@@ -10,7 +10,7 @@ import { api } from '../lib/api'
 import { canvasToJpeg, findPaper, flatten, photoToCanvas, rotate90, whiten, type Quad } from '../lib/rxImage'
 import { useApp, type FileMeta } from '../lib/store'
 import type { Patient } from '../lib/data'
-import { whatsappUrl, withDr } from '../lib/util'
+import { waCancel, waPending, waSend, withDr } from '../lib/util'
 import { Button, Card, CardTitle, Chip, Modal, Segmented } from './ui'
 
 // ---------- where a photo lives ----------
@@ -195,18 +195,16 @@ export async function sendRx(p: Patient, ids: string[], followUp?: number) {
   const first = p.name.split(' ')[0]
   const dr = withDr(s.clinic.doctor)
   if (s.mode !== 'app') { s.toast('Prescription sent on WhatsApp'); return }
-  const w = window.open('', '_blank')
+  const w = waPending()
   try {
     const r = await api<{ token: string }>('rx-link', { method: 'POST', body: { patientId: p.id, files: ids, date: isoLocal(new Date()), next: next ? isoLocal(next) : '', lang: s.lang } })
     const link = `${location.origin}/?rx=${r.token}`
     const text = hi
       ? `नमस्ते ${first}, ${dr} (${s.clinic.name}) का पर्चा:\n${link}${next ? `\n\nअगली विज़िट: ${longDate(next)}` : ''}${s.clinic.phone ? `\nकोई सवाल हो तो फ़ोन करें: ${s.clinic.phone}` : ''}`
       : `Namaste ${first}, here is your prescription from ${dr}, ${s.clinic.name}:\n${link}${next ? `\n\nNext visit: ${longDate(next)}` : ''}${s.clinic.phone ? `\nQuestions? Call ${s.clinic.phone}` : ''}`
-    const url = whatsappUrl(p.phone, text)
-    if (w) w.location.href = url
-    else window.open(url, '_blank', 'noopener')
+    waSend(w, p.phone, text)
   } catch (e) {
-    w?.close()
+    waCancel(w)
     s.toast(e instanceof Error ? e.message : 'Could not send. Check the internet and try again.', 'info')
   }
 }

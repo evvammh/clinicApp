@@ -10,7 +10,7 @@ import {
   type Chart, type CondKey, type Proc, type Surface, type ToothState, type TxStep,
 } from '../lib/dental'
 import { useApp, useRole } from '../lib/store'
-import { whatsappUrl } from '../lib/util'
+import { waPending, waSend } from '../lib/util'
 import { ChartLegend, MouthChart, ToothChart } from './ToothChart'
 import { Badge, Button, Card, CardTitle, Chip, Input, Modal, Segmented, Stepper } from './ui'
 
@@ -194,7 +194,7 @@ function SmileShare({ open, onClose, p }: { open: boolean; onClose: () => void; 
   const [lang, setLang] = useState<'en' | 'hi'>(s.lang)
   const send = async () => {
     const steps = p.tx ?? []
-    const w = window.open('', '_blank')
+    const w = waPending()
     let link: string | undefined
     if (s.mode === 'app') {
       try {
@@ -205,9 +205,7 @@ function SmileShare({ open, onClose, p }: { open: boolean; onClose: () => void; 
         link = `${location.origin}/?plan=${r.token}`
       } catch { s.toast('Could not save the link; sending the plan as text.', 'info') }
     }
-    const url = whatsappUrl(p.phone, smileText(p.name.split(' ')[0], s.clinic.name, steps, link, lang))
-    if (w) w.location.href = url
-    else window.open(url, '_blank', 'noopener')
+    waSend(w, p.phone, smileText(p.name.split(' ')[0], s.clinic.name, steps, link, lang))
     onClose()
   }
   return (

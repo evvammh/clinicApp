@@ -11,7 +11,7 @@ import {
 } from '../lib/gynae'
 import { todayIst } from '../lib/plans'
 import { useApp, useRole } from '../lib/store'
-import { whatsappUrl } from '../lib/util'
+import { waPending, waSend } from '../lib/util'
 import { Badge, Button, Card, CardTitle, Input, Modal, Segmented } from './ui'
 
 const TERM = 280
@@ -192,7 +192,7 @@ function BabyShare({ open, onClose, p, lmp }: { open: boolean; onClose: () => vo
   const [lang, setLang] = useState<'en' | 'hi'>(s.lang)
   const first = p.name.split(' ')[0]
   const send = async () => {
-    const w = window.open('', '_blank')
+    const w = waPending()
     let link: string | undefined
     if (s.mode === 'app') {
       try {
@@ -202,9 +202,7 @@ function BabyShare({ open, onClose, p, lmp }: { open: boolean; onClose: () => vo
         link = `${location.origin}/?plan=${r.token}`
       } catch { s.toast('Could not save the link; sending the details as text.', 'info') }
     }
-    const url = whatsappUrl(p.phone, babyText(first, s.clinic.name, lmp, p.anc, link, lang))
-    if (w) w.location.href = url
-    else window.open(url, '_blank', 'noopener')
+    waSend(w, p.phone, babyText(first, s.clinic.name, lmp, p.anc, link, lang))
     onClose()
   }
   const ga = daysBetween(lmp, todayIst()), size = babySize(Math.floor(ga / 7))

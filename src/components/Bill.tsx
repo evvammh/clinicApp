@@ -6,7 +6,7 @@ import { rupees, type Invoice, type Patient } from '../lib/data'
 import { ageShort } from '../lib/paeds'
 import { printSheet } from '../lib/print'
 import { useApp } from '../lib/store'
-import { credentials, whatsappUrl } from '../lib/util'
+import { credentials, waCancel, waPending, waSend } from '../lib/util'
 import { useClinicImage, PayQr } from './ClinicImages'
 import { Button, Modal, Segmented } from './ui'
 
@@ -123,7 +123,7 @@ export async function sendBill(invs: Invoice | Invoice[]) {
   const first = p.name.split(' ')[0]
   const hi = s.lang === 'hi'
   if (s.mode !== 'app') { s.toast(`Bill sent to ${first} on WhatsApp`); return }
-  const w = window.open('', '_blank')
+  const w = waPending()
   try {
     // A bill made a moment ago may still be on its way to the server: give it a few seconds
     let r: { token: string } | null = null
@@ -143,11 +143,9 @@ export async function sendBill(invs: Invoice | Invoice[]) {
       ? `नमस्ते ${first}, ${s.clinic.name} ${due ? 'का बिल' : 'की रसीद'}${many ? ` (${list.length} विज़िट)` : ''}: ${rupees(total)}${due ? ` · ${rupees(dueAmt)} बाकी` : ' · भुगतान हो गया'}${due && s.clinic.upi ? '\nलिंक से UPI द्वारा भुगतान कर सकते हैं।' : ''}\n${link}`
       : `Namaste ${first}, your ${due ? 'bill' : 'receipt'} from ${s.clinic.name}${many ? ` ${what}` : ''}: ${rupees(total)}${due ? (dueAmt < total ? `, ${rupees(dueAmt)} still due` : ' due') : many ? ', paid in full' : one.mode === 'Package' ? ' (prepaid package)' : ` paid by ${one.mode}`}. ${due ? (s.clinic.upi ? 'You can pay by UPI from the link.' : 'Please pay at the clinic.') : 'Thank you!'}\n${link}`
     void what
-    const url = whatsappUrl(p.phone, text)
-    if (w) w.location.href = url
-    else window.open(url, '_blank', 'noopener')
+    waSend(w, p.phone, text)
   } catch (e) {
-    w?.close()
+    waCancel(w)
     s.toast(e instanceof Error ? e.message : 'Could not send. Check the internet and try again.', 'info')
   }
 }

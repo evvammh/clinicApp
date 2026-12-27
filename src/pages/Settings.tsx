@@ -10,7 +10,7 @@ import { AccountSettings, TeamSettings } from '../components/Team'
 import { ReminderSettings } from '../components/Reminders'
 import { SubscriptionSettings } from '../components/Plan'
 import { DentalPrices } from '../components/Dental'
-import { withDr } from '../lib/util'
+import { onPhone, setWaTarget, waTarget, withDr, type WaTarget } from '../lib/util'
 
 const SECTIONS = [['clinic', 'Clinic'], ['plan', 'Subscription'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
 
@@ -112,6 +112,8 @@ export function Settings() {
             )}
           </Card>
 
+          <WhatsAppSetting />
+
           <Card><div id="set-hours" className="scroll-mt-24" />
             <CardTitle sub="Booking only offers these times">Working hours</CardTitle>
             <ul className="flex flex-col divide-y divide-line">
@@ -195,3 +197,19 @@ function exportCsv() {
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** How this computer opens WhatsApp: WhatsApp Web in one tab, or the desktop app. Not shown on phones. */
+function WhatsAppSetting() {
+  const [t, setT] = useState<WaTarget>(waTarget)
+  if (onPhone()) return null
+  const pick = (v: WaTarget) => { setT(v); setWaTarget(v) }
+  return (
+    <Card><div id="set-whatsapp" className="scroll-mt-24" />
+      <CardTitle sub="Bills, prescriptions and reminders open here, with the message ready to send. This is saved for this computer only.">WhatsApp on this computer</CardTitle>
+      <Segmented size="md" value={t} onChange={pick} options={[{ value: 'web', label: 'WhatsApp Web' }, { value: 'app', label: 'WhatsApp desktop app' }]} />
+      <p className="text-[13px] text-ink-3 mt-3">{t === 'web'
+        ? 'Opens in one WhatsApp tab that Sahaj reuses. If WhatsApp says it is open in another window, tap "Use here" once.'
+        : 'Opens the WhatsApp app installed on this computer. If nothing happens, install WhatsApp for Windows or Mac, or choose WhatsApp Web.'}</p>
+    </Card>
+  )
+}

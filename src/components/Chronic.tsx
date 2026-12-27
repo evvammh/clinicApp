@@ -8,7 +8,7 @@ import { CONDITIONS, SLOTS, agoText, bmiOf, doseText, lastHeight, noteText, test
 import type { Med, Patient } from '../lib/data'
 import { todayIst } from '../lib/plans'
 import { useApp, useRole } from '../lib/store'
-import { whatsappUrl } from '../lib/util'
+import { waPending, waSend } from '../lib/util'
 import { TrendChart } from './Gynae'
 import { Badge, Button, Card, CardTitle, Chip, DecimalInput, Modal, Segmented } from './ui'
 
@@ -188,7 +188,7 @@ export function HealthShare({ p, meds, vit }: { p: Patient; meds: Med[]; vit?: V
   const first = p.name.split(' ')[0]
   const today = todayIst()
   const send = async () => {
-    const w = window.open('', '_blank')
+    const w = waPending()
     let link: string | undefined
     const readings = [...p.sessions.filter((x) => x.vit).map((x) => ({ date: x.date, ...x.vit! })), ...(vit && Object.values(vit).some((x) => x !== undefined) ? [{ date: today, ...vit }] : [])].slice(-12)
       .map((r) => ({ date: r.date, bpSys: r.bpSys, bpDia: r.bpDia, fbs: r.fbs, ppbs: r.ppbs, hba1c: r.hba1c, weight: r.weight }))
@@ -206,9 +206,7 @@ export function HealthShare({ p, meds, vit }: { p: Patient; meds: Med[]; vit?: V
     const hi = lang === 'hi'
     const text = [hi ? `नमस्ते ${first}, ${s.clinic.name} की ओर से आपकी दवाइयाँ:` : `Hello ${first}, your medicines from ${s.clinic.name}:`, '', ...timetableText(meds, lang),
       ...(link ? ['', hi ? `आपका पेज (दवा, रीडिंग, अगली जाँच): ${link}` : `Your page with medicines, readings and next visit: ${link}`] : [])].join('\n')
-    const url = whatsappUrl(p.phone, text)
-    if (w) w.location.href = url
-    else window.open(url, '_blank', 'noopener')
+    waSend(w, p.phone, text)
     setOpen(false)
   }
   return (

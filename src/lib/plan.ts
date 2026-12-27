@@ -2,7 +2,7 @@
 import { api } from './api'
 import { exInfo, FREQ_HI, type Patient, type PrescribedExercise } from './data'
 import { useApp } from './store'
-import { whatsappUrl } from './util'
+import { waPending, waSend } from './util'
 
 export const NEXT_HI: Record<string, string> = { Tomorrow: 'कल', 'In 2 days': '2 दिन बाद', 'In 3 days': '3 दिन बाद', 'Next week': 'अगले हफ़्ते' }
 
@@ -28,7 +28,7 @@ export function planText(name: string, clinic: string, phone: string, exercises:
  */
 export async function sendPlan(p: Patient, exercises: PrescribedExercise[], next: string, tests: string[] = []) {
   const s = useApp.getState()
-  const w = window.open('', '_blank')
+  const w = waPending()
   let link: string | undefined
   if (s.mode === 'app') {
     try {
@@ -36,7 +36,5 @@ export async function sendPlan(p: Patient, exercises: PrescribedExercise[], next
       link = `${location.origin}/?plan=${r.token}`
     } catch { /* offline: send the text without the link */ }
   }
-  const url = whatsappUrl(p.phone, planText(p.name, s.clinic.name, s.clinic.phone, exercises, next, s.lang, link, tests))
-  if (w) w.location.href = url
-  else window.open(url, '_blank', 'noopener')
+  waSend(w, p.phone, planText(p.name, s.clinic.name, s.clinic.phone, exercises, next, s.lang, link, tests))
 }

@@ -279,7 +279,7 @@ with sync_playwright() as p:
         rx = dp.get_by_role('article', name='Prescription')
         for t in ['Pain on chewing', 'Metronidazole 400 mg', '1-1-1 · 7 days · After food', 'Investigations', 'OPG', 'HbA1c']:
             expect(rx).to_contain_text(t)
-        dctx.route('https://wa.me/**', lambda r: r.fulfill(status=200, content_type='text/html', body='<html></html>'))
+        dctx.route(re.compile(r'https://(wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(status=200, content_type='text/html', body='<html></html>'))
         with dctx.expect_page() as wa:
             dp.get_by_role('button', name='WhatsApp', exact=True).last.click()
         import urllib.parse
@@ -349,7 +349,7 @@ with sync_playwright() as p:
         done.get_by_role('button', name='Done').click()
         fc = b.new_context(viewport={'width': 1280, 'height': 900}); fp = fc.new_page()
         fp.on('pageerror', lambda e: errors.append('gp: ' + str(e)))
-        fc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        fc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
         sign_in(fp, 'gp@test.dev', temp, 'gp-pass-2026')
         expect(fp.get_by_role('heading', level=1)).to_contain_text('Dr. Rahul', timeout=15000)
         fp.goto(BASE + '/#patients'); fp.get_by_role('button', name='New patient').first.click()
@@ -414,7 +414,7 @@ with sync_playwright() as p:
         hd = fp.get_by_role('dialog', name='Send My Health link')
         with fc.expect_page() as wa:
             hd.get_by_role('button', name='Send on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         assert 'Morning:* Metformin 500 mg, After food; Amlodipine 5 mg, After food' in url and 'Night:* Metformin 500 mg' in url, url[:500]
         tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
@@ -446,7 +446,7 @@ with sync_playwright() as p:
         done.get_by_role('button', name='Done').click()
         kc = b.new_context(viewport={'width': 1280, 'height': 900}); kp = kc.new_page()
         kp.on('pageerror', lambda e: errors.append('peds: ' + str(e)))
-        kc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        kc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
         sign_in(kp, 'peds@test.dev', temp, 'peds-pass-2026')
         expect(kp.get_by_role('heading', level=1)).to_contain_text('Dr. Anjali', timeout=15000)
         kp.goto(BASE + '/#patients'); kp.get_by_role('button', name='New patient').first.click()
@@ -490,7 +490,7 @@ with sync_playwright() as p:
         expect(sched.get_by_role('button', name=re.compile('^MMR 1: given on'))).to_be_visible()
         with kc.expect_page() as wa:
             kp.get_by_role('button', name='Remind').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         assert "Aarav's next vaccines" in url and 'Hep A 1' in url, url[:300]
         # Dose by weight: paracetamol syrup 250 mg/5 mL at 8.4 kg = 126 mg = 2.5 mL
@@ -582,10 +582,10 @@ with sync_playwright() as p:
         # Baby journey link, opened on the mother's phone
         gp.get_by_role('button', name='Baby journey').click()
         bd = gp.get_by_role('dialog', name='Send Baby journey')
-        gc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        gc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
         with gc.expect_page() as wa:
             bd.get_by_role('button', name='Send on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
         assert '24 weeks 2 days' in url and 'papaya' in url and 'Td injection, 2nd dose' in url, url[:400]
@@ -629,7 +629,7 @@ with sync_playwright() as p:
         r = call(admin, 'POST', 'admin/clinics', {'clinicName': 'Pearl Dental', 'doctor': 'Asha Menon', 'email': 'pearl@test.dev', 'type': 'dental'}); assert r['status'] == 200, r
         dc = b.new_context(viewport={'width': 1280, 'height': 900}); dp = dc.new_page()
         dp.on('pageerror', lambda e: errors.append('pearl: ' + str(e)))
-        dc.route('https://wa.me/**', lambda rr: rr.fulfill(status=200, content_type='text/html', body='<html></html>'))
+        dc.route(re.compile(r'https://(wa\.me|web\.whatsapp\.com)/.*'), lambda rr: rr.fulfill(status=200, content_type='text/html', body='<html></html>'))
         sign_in(dp, 'pearl@test.dev', r['body']['tempPassword'], 'pearl-pass-2026')
         expect(dp.get_by_role('heading', level=1)).to_contain_text('Dr. Asha', timeout=15000)
         dp.goto(BASE + '/#patients'); dp.get_by_role('button', name='New patient').first.click()
@@ -708,7 +708,7 @@ with sync_playwright() as p:
         expect(sd.get_by_role('button', name=re.compile('marked'))).to_have_attribute('aria-pressed', 'true')
         with dc.expect_page() as wa:
             sd.get_by_role('button', name='Send on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         tok = re.search(r'plan=([A-Za-z0-9_-]+)', url).group(1)
         assert 'Root canal treatment · 36' in url and 'Total: ₹26,500' in url, url[:500]
@@ -742,7 +742,7 @@ with sync_playwright() as p:
         done.get_by_role('button', name='Done').click()
         lc = b.new_context(viewport={'width': 1280, 'height': 900}); lp = lc.new_page()
         lp.on('pageerror', lambda e: errors.append('paper: ' + str(e)))
-        lc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        lc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
         sign_in(lp, 'paper@test.dev', temp, 'paper-pass-2026')
         expect(lp.get_by_role('heading', level=1)).to_contain_text('Dr. Ritu', timeout=15000)
         lp.goto(BASE + '/#patients'); lp.get_by_role('button', name='New patient').first.click()
@@ -799,7 +799,7 @@ with sync_playwright() as p:
         # WhatsApp: a link to a page with just the photos, the clinic and the next visit
         with lc.expect_page() as wa:
             lp.get_by_role('button', name='Send to Kamla on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         assert 'Namaste Kamla, here is your prescription from Dr. Ritu Paper' in url and 'Next visit:' in url, url[:300]
         rx = re.search(r'\?rx=([A-Za-z0-9_-]+)', url).group(1)
@@ -830,7 +830,7 @@ with sync_playwright() as p:
     def _():
         bc = b.new_context(viewport={'width': 1280, 'height': 900}); bp = bc.new_page()
         bp.on('pageerror', lambda e: errors.append('bill: ' + str(e)))
-        bc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
+        bc.route(re.compile(r'https://(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)/.*'), lambda r: r.fulfill(body='ok', content_type='text/plain'))
         sign_in(bp, 'paper@test.dev', 'paper-pass-2026')
         expect(bp.get_by_role('heading', level=1)).to_contain_text('Dr. Ritu', timeout=15000)
         data = call(bp, 'GET', 'data')['body']
@@ -856,7 +856,7 @@ with sync_playwright() as p:
         expect(dlg.get_by_text('Rupees One Thousand Two Hundred Fifty only')).to_be_visible()
         with bc.expect_page() as wa:
             dlg.get_by_role('button', name='Send on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         assert 'your bill from Paper Physio: ₹1,250 due. You can pay by UPI from the link.' in url, url[:300]
         tok = re.search(r'\?bill=([A-Za-z0-9_-]+)', url).group(1)
@@ -891,7 +891,7 @@ with sync_playwright() as p:
         expect(md.get_by_text(re.compile(r'^2 visits · '))).to_be_visible()
         with bc.expect_page() as wa:
             md.get_by_role('button', name='Send on WhatsApp').click()
-        wa.value.wait_for_url(re.compile(r'wa\.me'), timeout=15000)
+        wa.value.wait_for_url(re.compile(r'wa\.me|web\.whatsapp\.com'), timeout=15000)
         url = urllib.parse.unquote(wa.value.url); wa.value.close()
         assert 'your bill from Paper Physio for 2 visits: ₹1,350 due.' in url, url[:300]
         mtok = re.search(r'\?bill=([A-Za-z0-9_-]+)', url).group(1)
