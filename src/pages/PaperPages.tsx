@@ -192,7 +192,7 @@ export function BillPage({ token }: { token: string }) {
         <BillSheet clinic={v.clinic} patient={v.patient} bills={bills} sig={v.clinic.signature ? `${base}/signature` : null} payQr={payQr} className="shadow-card border border-line" />
         {pay && <a href={pay} className="h-14 rounded-[18px] grad text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-card"><IndianRupee size={18} />Pay ₹{dueAmt.toLocaleString('en-IN')} by UPI</a>}
         <div className="flex flex-col sm:flex-row gap-3">
-          <Button size="lg" className="sm:flex-1" onClick={() => printBill()}><Printer size={17} />Print or save as PDF</Button>
+          <Button size="lg" className="sm:flex-1" onClick={() => printBill(bills, v.patient.name)}><Printer size={17} />Print or save as PDF</Button>
           {tel && <a href={`tel:${tel}`} className="sm:flex-1 h-[52px] rounded-[15px] border border-line-2 bg-surface font-semibold text-[15px] flex items-center justify-center gap-2"><Phone size={17} />Call the clinic</a>}
         </div>
       </main>

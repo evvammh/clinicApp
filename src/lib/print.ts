@@ -5,10 +5,11 @@
 
 // The sheet may still be appearing (the app switches to the paper view first), so wait for it
 // for up to 3 seconds rather than printing the whole screen.
-export function printSheet(selector = '.print-area', waited = 0) {
+// `name` becomes the page title while printing, which is what "Save as PDF" offers as the file name.
+export function printSheet(selector = '.print-area', name?: string, waited = 0) {
   const sheet = document.querySelector<HTMLElement>(selector)
   if (!sheet) {
-    if (waited < 3000) { setTimeout(() => printSheet(selector, waited + 100), 100); return }
+    if (waited < 3000) { setTimeout(() => printSheet(selector, name, waited + 100), 100); return }
     window.print(); return
   }
   document.getElementById('print-root')?.remove()
@@ -22,8 +23,18 @@ export function printSheet(selector = '.print-area', waited = 0) {
   root.appendChild(copy)
   document.body.appendChild(root)
   document.documentElement.classList.add('printing')
-  const done = () => { document.documentElement.classList.remove('printing'); root.remove(); window.removeEventListener('afterprint', done) }
+  const title = document.title
+  if (name) document.title = fileName(name)
+  const done = () => { document.documentElement.classList.remove('printing'); root.remove(); document.title = title; window.removeEventListener('afterprint', done) }
   window.addEventListener('afterprint', done)
   // Give the browser a frame to lay out the copy before the print dialog takes its snapshot
   requestAnimationFrame(() => requestAnimationFrame(() => window.print()))
 }
+
+/** A name that is safe as a file name on Windows, Mac and phones. */
+export function fileName(s: string) {
+  return s.replace(/[\\/:*?"<>|#%&{}$!'@`=+]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
+/** "26 Dec 2026", as used in file names */
+export const fileDate = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })

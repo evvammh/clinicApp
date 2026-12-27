@@ -6,10 +6,10 @@ import { ExerciseFigure } from '../components/Figure'
 import { BodyFigure, Goniometer, PainDial } from '../components/Instruments'
 import { PhonePreview } from '../components/Moments'
 import { Avatar, Badge, Button, Card, CardTitle, Chip, Input, Modal, Ring, Segmented, Select, Sparkline, Stepper, soft, DecimalInput } from '../components/ui'
-import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
+import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES, MED_PATTERNS, MODALITIES, REGIONS, TESTS, TODAY, obsLine, pregnancyFrom, rupees, type Invoice, type Med, type Obs, type Patient, type Region } from '../lib/data'
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
-import { printSheet } from '../lib/print'
+import { fileDate, printSheet } from '../lib/print'
 import { PayQr, PrintFoot, useClinicImage } from '../components/ClinicImages'
 import { GynaeSessionExtras } from '../components/Gynae'
 import { ChronicTrends, ConditionsCard, HealthShare, RepeatRx, Timetable, VitalsCard, timetableText, vitalsLine } from '../components/Chronic'
@@ -308,7 +308,7 @@ function PhysioSession() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={() => s.mode === 'app' ? void sendPlan(p, d.exercises, d.next, d.investigations) : s.toast(s.offline ? 'Queued · will send when online' : 'Plan sent on WhatsApp')} disabled={s.mode === 'app' && d.exercises.length === 0}><Send size={16} />WhatsApp</Button>
-            <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => printSheet(), 150) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
+            <Button onClick={() => { if (s.mode === 'app') { setPreview('paper'); setTimeout(() => printSheet('.print-area', `Exercise plan - ${p.name} - ${fileDate(TODAY)}`), 150) } else s.toast('Sent to the front-desk printer') }}><Printer size={16} />Print</Button>
           </div>
           <Button size="lg" variant="hero" onClick={() => s.openCheckout(true)} disabled={d.pain == null && !d.rx?.length}>
             Finish session{extras.length ? ` · ${rupees(extras.reduce((a, m) => a + EXTRA_CHARGES[m], 0))} extra` : ''}
@@ -645,7 +645,7 @@ function ConsultSession() {
           </article>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={share}><Send size={16} />WhatsApp</Button>
-            <Button onClick={() => (s.mode === 'app' ? printSheet() : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
+            <Button onClick={() => (s.mode === 'app' ? printSheet('.print-area', `Prescription - ${p.name} - ${fileDate(TODAY)}`) : s.toast('Sent to the front-desk printer'))}><Printer size={16} />Print</Button>
           </div>
           </>}
           {s.clinic.type === 'general' && <HealthShare p={p} meds={d.meds} vit={d.vit} />}

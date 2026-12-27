@@ -845,10 +845,12 @@ with sync_playwright() as p:
         dlg = bp.get_by_role('dialog', name=f"Receipt {paid['id']}")
         expect(dlg.get_by_role('article', name='Receipt')).to_contain_text('Kamla Devi')
         expect(dlg.get_by_text('Paid by')).to_be_visible()
-        bp.evaluate("window.print = () => { window.__printed = (window.__printed || 0) + 1 }")
+        bp.evaluate("window.print = () => { window.__printed = (window.__printed || 0) + 1; window.__title = document.title }; 0")
         dlg.get_by_role('button', name='Print').click()
         bp.wait_for_function("window.__printed === 1")
         assert bp.evaluate("document.querySelector('#print-root .bill-sheet') !== null")
+        # "Save as PDF" names the file after the patient and the visit date
+        assert bp.evaluate('window.__title') == f"Receipt - Kamla Devi - {datetime.date.fromisoformat(paid['date']).strftime('%-d %b %Y')}", bp.evaluate('window.__title')
         bp.keyboard.press('Escape')
         bp.get_by_role('button', name='Open bill INV-T-DUE: print or send').click()
         dlg = bp.get_by_role('dialog', name='Bill INV-T-DUE')
@@ -910,6 +912,12 @@ with sync_playwright() as p:
         md = bp.get_by_role('dialog', name='Bill for 2 visits')
         expect(md.get_by_text('Balance due')).to_be_visible()
         expect(md.get_by_text('Amount due: ₹600')).to_be_visible()
+        bp.evaluate("window.print = () => { window.__title = document.title }; 0")
+        md.get_by_role('button', name='Print').click()
+        bp.wait_for_function("!!window.__title")
+        d0, d1 = TODAY - datetime.timedelta(days=1), TODAY
+        span = (f"{d0.day} {d0.strftime('%b')} to {d1.day} {d1.strftime('%b %Y')}" if d0.year == d1.year else f"{d0.day} {d0.strftime('%b %Y')} to {d1.day} {d1.strftime('%b %Y')}")
+        assert bp.evaluate('window.__title') == f"Bill - Kamla Devi - {span}", bp.evaluate('window.__title')
         bp.keyboard.press('Escape')
         # Collect everything unpaid in one go from the combined bill
         bp.get_by_role('button', name='Bill all unpaid (2) · ₹1,350').click()

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { rupees, type Invoice, type Patient } from '../lib/data'
 import { ageShort } from '../lib/paeds'
-import { printSheet } from '../lib/print'
+import { fileDate, printSheet } from '../lib/print'
 import { useApp } from '../lib/store'
 import { credentials, waCancel, waPending, waSend } from '../lib/util'
 import { useClinicImage, PayQr } from './ClinicImages'
@@ -150,7 +150,12 @@ export async function sendBill(invs: Invoice | Invoice[]) {
   }
 }
 
-export function printBill() { printSheet('.bill-sheet') }
+/** Prints the bill; "Save as PDF" then offers e.g. "Receipt - Kamla Devi - 26 Dec 2026". */
+export function printBill(bills: { date: string; status: string; total: number }[], patientName: string) {
+  const dates = bills.map((b) => b.date).sort()
+  const when = !dates.length ? '' : dates[0] === dates[dates.length - 1] ? fileDate(dates[0]) : `${fileDate(dates[0]).replace(/ \d{4}$/, dates[0].slice(0, 4) === dates[dates.length - 1].slice(0, 4) ? '' : ' ' + dates[0].slice(0, 4))} to ${fileDate(dates[dates.length - 1])}`
+  printSheet('.bill-sheet', [dueOf(bills) > 0 ? 'Bill' : 'Receipt', patientName, when].filter(Boolean).join(' - '))
+}
 
 function patientLine(p?: Patient): BillPatient { return p ? { name: p.name, age: p.age, sex: p.sex, dob: p.dob } : { name: 'Patient' } }
 
@@ -178,7 +183,7 @@ export function BillDialog({ inv, invs, onClose }: { inv?: Invoice | null; invs?
       footer={open && (collecting
         ? <><Button onClick={() => setCollecting(false)}>Back</Button><Button variant="primary" onClick={collect}><IndianRupee size={16} />Mark {rupees(dueAmt)} paid</Button></>
         : <>
-            <Button onClick={() => printBill()}><Printer size={16} />Print</Button>
+            <Button onClick={() => printBill(live, p?.name ?? 'Patient')}><Printer size={16} />Print</Button>
             {p?.phone && <Button onClick={() => void sendBill(live)}><Send size={16} />Send on WhatsApp</Button>}
             {dueAmt > 0 && <Button variant="primary" onClick={() => { setMode('UPI'); setCollecting(true) }}><IndianRupee size={16} />Collect</Button>}
           </>)}>
