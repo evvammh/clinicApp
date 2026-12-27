@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { CalendarPlus, CornerDownLeft, Dumbbell, LayoutGrid, Search, Settings, UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { EXERCISES, REGIONS, TODAY, addDays, iso, today, type Region } from '../lib/data'
+import { EXERCISES, REGIONS, TODAY, addDays, iso, today, type Patient, type Region } from '../lib/data'
 import { CLINIC_TYPES } from '../lib/data'
 import { useApp } from '../lib/store'
 import { Avatar, Button, Chip, Field, Input, Modal, Segmented, Select } from './ui'
@@ -204,6 +204,60 @@ export function NewPatientDialog() {
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 accent-[rgb(var(--accent))] flex-none" />
           <span className="text-[13px] text-ink-2 leading-snug">{child ? "The parent or guardian agrees that the clinic may keep the child's health records to treat them, and knows they can ask for a copy or for deletion." : 'The patient agrees that the clinic may keep their health records to treat them, and knows they can ask for a copy or for deletion.'}</span>
         </label>
+      </form>
+    </Modal>
+  )
+}
+
+/** Fix or update a patient's details: a wrong mobile number means reminders and WhatsApp go to someone else. */
+export function EditPatientDialog({ p, open, onClose }: { p: Patient; open: boolean; onClose: () => void }) {
+  const s = useApp()
+  const child = s.clinic.type === 'paeds'
+  const physio = s.clinic.type === 'physio'
+  const [f, setF] = useState({ name: '', phone: '', age: '', dob: '', sex: 'F' as 'M' | 'F', condition: '', referredBy: '', precaution: '', goal: '' })
+  useEffect(() => {
+    if (open) setF({ name: p.name, phone: p.phone, age: String(p.age ?? ''), dob: p.dob ?? '', sex: p.sex, condition: p.condition ?? '', referredBy: p.referredBy ?? '', precaution: p.precaution ?? '', goal: p.goal ?? '' })
+  }, [open, p])
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const digits = f.phone.replace(/\D/g, '')
+  const phoneOk = digits.length >= 10 && digits.length <= 13
+  const dobOk = !f.dob || (/^\d{4}-\d{2}-\d{2}$/.test(f.dob) && f.dob <= todayIso && f.dob >= '1900-01-01')
+  const ageN = Number(f.age)
+  const ageOk = child ? dobOk && (!!f.dob || f.age !== '') : f.age !== '' && ageN >= 0 && ageN <= 120
+  const ok = f.name.trim().length > 1 && phoneOk && ageOk && dobOk
+  const years = (d: string) => { const b = new Date(d + 'T00:00:00'), n = new Date(); return Math.max(0, n.getFullYear() - b.getFullYear() - (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate()) ? 1 : 0)) }
+  const save = () => {
+    if (!ok) return
+    const patch: Partial<Patient> = {
+      name: f.name.trim().replace(/\s+/g, ' '), phone: f.phone.trim(), sex: f.sex,
+      age: f.dob ? years(f.dob) : ageN, dob: f.dob || undefined,
+      condition: f.condition.trim(), referredBy: f.referredBy.trim() || undefined, precaution: f.precaution.trim() || undefined,
+      ...(physio ? { goal: f.goal.trim() } : {}),
+    }
+    const phoneChanged = patch.phone!.replace(/\D/g, '') !== p.phone.replace(/\D/g, '')
+    s.patchPatient(p.id, patch)
+    s.toast(phoneChanged ? `Saved. Reminders and WhatsApp now go to ${patch.phone}` : 'Details saved')
+    onClose()
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Edit details"
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!ok}>Save changes</Button></>}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <Field label={child ? "Child's full name" : 'Full name'}><Input value={f.name} onChange={(e) => set('name')(e.target.value)} /></Field>
+        <Field label={child ? "Parent's mobile number" : 'Mobile number'} hint={phoneOk ? 'Reminders, bills and prescriptions go to this number on WhatsApp.' : 'Enter a 10-digit mobile number.'}>
+          <Input inputMode="tel" value={f.phone} onChange={(e) => set('phone')(e.target.value.replace(/[^\d+\s-]/g, ''))} aria-invalid={!phoneOk} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          {child || p.dob
+            ? <Field label="Date of birth"><Input type="date" max={todayIso} value={f.dob} onChange={(e) => set('dob')(e.target.value)} /></Field>
+            : <Field label="Age"><Input inputMode="numeric" value={f.age} onChange={(e) => set('age')(e.target.value.replace(/\D/g, '').slice(0, 3))} /></Field>}
+          <Field label="Sex"><Segmented value={f.sex} onChange={(v) => setF((x) => ({ ...x, sex: v }))} options={[{ value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }]} /></Field>
+        </div>
+        <Field label={physio ? 'Condition' : 'Reason for visit'}><Input value={f.condition} onChange={(e) => set('condition')(e.target.value)} /></Field>
+        {physio && <Field label="Goal"><Input value={f.goal} onChange={(e) => set('goal')(e.target.value)} placeholder="e.g. Climb stairs without pain" /></Field>}
+        <Field label="Referred by"><Input value={f.referredBy} onChange={(e) => set('referredBy')(e.target.value)} placeholder="Doctor or hospital" /></Field>
+        <Field label="Important note" hint="Shown at the top of every visit, e.g. allergies or a precaution."><Input value={f.precaution} onChange={(e) => set('precaution')(e.target.value)} placeholder="e.g. Allergic to penicillin" /></Field>
       </form>
     </Modal>
   )

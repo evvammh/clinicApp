@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, Pencil, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
 import { PatientFiles } from '../components/PatientFiles'
@@ -18,6 +18,7 @@ import { reasonFor } from '../lib/util'
 import { ageShort } from '../lib/paeds'
 import { RxThumbs } from '../components/PaperRx'
 import { BillDialog } from '../components/Bill'
+import { EditPatientDialog } from '../components/Dialogs'
 
 type Filter = 'all' | 'package' | 'due' | 'new'
 
@@ -94,6 +95,11 @@ export function PatientProfile() {
   const [tab, setTab] = useState<'progress' | 'sessions' | 'billing' | 'files'>('progress')
   const { clinical } = useRole()
   const myFiles = useApp((s) => s.files.filter((f) => f.patientId === patientId).length)
+  const [billOpen, setBillOpen] = useState<Invoice | null>(null)
+  const [billMany, setBillMany] = useState<Invoice[] | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [editing, setEditing] = useState(false)
   if (!p) return <Card><Empty icon={<Users size={22} />} title="No patients yet" sub="Add your first patient to start." action={<Button variant="primary" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} /></Card>
   const physio = clinic.type === 'physio'
   const showClinical = physio && clinical
@@ -104,10 +110,6 @@ export function PatientProfile() {
   const pkgInfo = p.pkg ? packages.find((k) => k.id === p.pkg!.pkgId) : null
   const upcoming = appointments.filter((a) => a.patientId === p.id && a.date >= TODAY && (a.status === 'booked' || a.status === 'arrived')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const myInv = invoices.filter((i) => i.patientId === p.id)
-  const [billOpen, setBillOpen] = useState<Invoice | null>(null)
-  const [billMany, setBillMany] = useState<Invoice[] | null>(null)
-  const [picking, setPicking] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
   const pickedInv = myInv.filter((i) => picked.includes(i.id))
   const myDue = myInv.filter((i) => i.status === 'due')
   const todayLive = appointments.find((a) => a.patientId === p.id && a.date === TODAY && a.status === 'in-session')
@@ -120,7 +122,8 @@ export function PatientProfile() {
       <div className="bg-surface border border-line rounded-[24px] shadow-card p-5 flex flex-wrap gap-5 items-center">
         <Avatar name={p.name} size={64} />
         <div className="flex-1 min-w-[220px]">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-[26px] font-bold tracking-[-0.02em]">{p.name}</h1><span className="text-ink-3">{ageShort(p)} {p.sex}</span>{p.abha && <Badge tone="good">ABHA {p.abha.slice(-4)}</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-[26px] font-bold tracking-[-0.02em]">{p.name}</h1><span className="text-ink-3">{ageShort(p)} {p.sex}</span>{p.abha && <Badge tone="good">ABHA {p.abha.slice(-4)}</Badge>}
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[9px] text-[13px] font-semibold text-ink-3 hover:text-ink hover:bg-ink/[.05]"><Pencil size={14} />Edit details</button></div>
           <div className="text-[14px] text-ink-2 mt-0.5">{reasonFor(p, clinic.type)}</div>
           {physio && p.goal && <div className="text-[13px] text-ink-3 mt-1">Goal: {p.goal}</div>}
         </div>
@@ -287,6 +290,7 @@ export function PatientProfile() {
         </Card>
       )}
 
+      <EditPatientDialog p={p} open={editing} onClose={() => setEditing(false)} />
       <BillDialog inv={billOpen} onClose={() => setBillOpen(null)} />
       <BillDialog invs={billMany} onClose={() => { setBillMany(null); setPicking(false); setPicked([]) }} />
       {tab === 'files' && <PatientFiles patientId={p.id} patientName={p.name} />}
