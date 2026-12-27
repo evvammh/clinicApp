@@ -43,14 +43,16 @@ export interface Me {
 }
 
 /** 'app' when signed in, 'login' when the API is there but nobody is signed in, 'demo' when there is no API (the hosted preview). */
-export async function detect(): Promise<{ mode: 'app' | 'login' | 'demo'; me?: Me }> {
+export async function detect(): Promise<{ mode: 'app' | 'login' | 'demo' | 'offline'; me?: Me }> {
   try {
     const me = await api<Me>('me', { checkVersion: true })
     return { mode: 'app', me }
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return { mode: 'login' }
     if (e instanceof ApiError && e.status === 404) return { mode: 'demo' }
-    // network failure: if we were signed in before, assume the app and let offline mode take over
+    // No internet (or the server could not be reached): say so and try again, rather than showing the
+    // sign-in page as if the doctor had been signed out
+    if (!(e instanceof ApiError)) return { mode: 'offline' }
     return { mode: localStorage.getItem('sahaj.lastUser') ? 'login' : 'demo' }
   }
 }

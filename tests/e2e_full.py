@@ -438,6 +438,26 @@ def main():
             pg.keyboard.press('Enter')
             expect(pg.get_by_role('heading', name=re.compile('Asha Rao'))).to_be_visible()
 
+        with step('Sahaj icon: installable, one-tap install, and opening with no internet', pg):
+            pg.evaluate("location.hash='today'"); pg.wait_for_timeout(1500)
+            cdp = ctx.new_cdp_session(pg)
+            assert cdp.send('Page.getInstallabilityErrors')['installabilityErrors'] == []
+            man = pg.request.get(BASE + '/manifest.webmanifest')
+            assert man.ok and man.headers['content-type'].startswith('application/manifest+json')
+            m = man.json(); assert m['name'] == 'Sahaj' and m['display'] == 'standalone' and {i['sizes'] for i in m['icons']} >= {'192x192', '512x512'}
+            for i in m['icons'] + [{'src': '/apple-touch-icon.png'}, {'src': '/favicon.svg'}]:
+                assert pg.request.get(BASE + i['src']).ok, i
+            # Chrome's offer to install, as the browser sends it
+            pg.evaluate("""() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__prompted = 1 }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e) }""")
+            pg.get_by_role('button', name='Install Sahaj on this computer').click()
+            expect(pg.get_by_text('Sahaj is installed on this computer')).to_be_visible()
+            assert pg.evaluate('window.__prompted') == 1
+            pg.reload(); pg.wait_for_timeout(2500)
+            ctx.set_offline(True); pg.reload()
+            expect(pg.get_by_role('heading', name='No internet right now')).to_be_visible(timeout=10000)
+            ctx.set_offline(False); pg.evaluate("window.dispatchEvent(new Event('online'))")
+            expect(pg.get_by_role('heading', level=1)).to_contain_text('Dr.', timeout=15000)
+
         with step('Dark mode switches and stays', pg):
             pg.get_by_role('button', name='Switch to dark').click()
             assert pg.evaluate('document.documentElement.dataset.theme') == 'dark'

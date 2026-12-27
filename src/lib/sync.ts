@@ -89,6 +89,27 @@ async function flush() {
   }
 }
 
+/**
+ * Changes made on this device that the server has not received yet (kept across a reload or a closed tab).
+ * Loading the clinic lays these over the server's copy, so a quick reload never shows the older version.
+ */
+export function pendingFor(userId: string): Job[] {
+  try { return JSON.parse(localStorage.getItem('sahaj.outbox.' + userId) ?? '[]') as Job[] } catch { return [] }
+}
+export function withPending<D extends Record<string, unknown>>(data: D, jobs: Job[]): D {
+  const out: Record<string, unknown> = { ...data }
+  for (const j of jobs) {
+    if (j.kind === 'clinic') continue
+    const list = Array.isArray(out[j.kind]) ? [...(out[j.kind] as { id: string }[])] : []
+    const i = list.findIndex((x) => x.id === j.id)
+    if (j.del) { if (i >= 0) list.splice(i, 1) }
+    else if (i >= 0) list[i] = j.data as { id: string }
+    else list.push(j.data as { id: string })
+    out[j.kind] = list
+  }
+  return out as D
+}
+
 const strip = (p: Patient) => { const { sessions: _s, ...rest } = p; void _s; return rest }
 
 export function startSync(userId: string) {

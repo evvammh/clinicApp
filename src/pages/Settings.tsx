@@ -11,6 +11,7 @@ import { ReminderSettings } from '../components/Reminders'
 import { SubscriptionSettings } from '../components/Plan'
 import { DentalPrices } from '../components/Dental'
 import { onPhone, setWaTarget, waTarget, withDr, type WaTarget } from '../lib/util'
+import { InstallSettings } from '../components/Install'
 
 const SECTIONS = [['clinic', 'Clinic'], ['plan', 'Subscription'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
 
@@ -112,6 +113,7 @@ export function Settings() {
             )}
           </Card>
 
+          <InstallSettings />
           <WhatsAppSetting />
 
           <Card><div id="set-hours" className="scroll-mt-24" />

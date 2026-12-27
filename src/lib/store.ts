@@ -4,7 +4,7 @@ import { sittingsToday } from './dental'
 import { api, detect, uid, type Me } from './api'
 import { buildSample, isSample } from './sample'
 import { withDr } from './util'
-import { enqueueDelete, startSync, stopSync } from './sync'
+import { enqueueDelete, pendingFor, startSync, stopSync, withPending } from './sync'
 import {
   APPOINTMENTS, CLINIC_TYPES, EXERCISES, EXTRA_CHARGES, INVOICES, PACKAGES, PATIENTS, REGIONS, TODAY,
   type Appointment, type ClinicTypeKey, type Med, type Obs, type Freq, type Invoice, type Patient, type PrescribedExercise, type Region, type Pkg, type SessionRecord,
@@ -52,7 +52,7 @@ export interface Celebration { patientId: string; name: string; used?: number; t
 
 export interface Toast { id: number; text: string; tone?: 'good' | 'info' }
 
-export type Mode = 'loading' | 'demo' | 'login' | 'password' | 'app' | 'admin'
+export type Mode = 'loading' | 'offline' | 'demo' | 'login' | 'password' | 'app' | 'admin'
 export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: number }
 
 /** What a clinic has typed in visits, offered again as one-tap choices. */
@@ -223,6 +223,7 @@ export const useApp = create<State>((set, get) => ({
 
   boot: async () => {
     const r = await detect()
+    if (r.mode === 'offline') { set({ mode: 'offline' }); return }
     if (r.mode === 'demo') { set({ mode: 'demo' }); return }
     if (r.mode === 'login' || !r.me) { set({ mode: 'login' }); return }
     await enterApp(r.me)
@@ -518,13 +519,21 @@ export const useApp = create<State>((set, get) => ({
   },
 }))
 
-async function enterApp(me: Me) {
+async function enterApp(fromServer: Me) {
   const set = useApp.setState
+  let me = fromServer
   try { localStorage.setItem('sahaj.lastUser', me.user.id) } catch { /* ignore */ }
   if (me.user.mustChange) { set({ mode: 'password', user: me.user }); return }
   if (me.user.superadmin) { set({ mode: 'admin', user: me.user }); return }
+  // Changes made here that have not reached the server yet are newer than the server's copy
+  const pending = pendingFor(me.user.id)
+  const pc = pending.find((j) => j.kind === 'clinic' && !j.del)
+  if (pc && me.clinic) {
+    const c = pc.data as { name?: string; data?: Record<string, unknown> }
+    me = { ...me, clinic: { ...me.clinic, name: c.name ?? me.clinic.name, data: { ...(me.clinic.data as Record<string, unknown>), ...(c.data ?? {}) } } }
+  }
   const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; prices: Record<string, number>; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean; sigV: number; qrV: number; upi: string; qrOnSheet: boolean }>
-  const data = await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data')
+  const data = withPending(await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data'), pending)
   const a = assemble(data)
   // The clinic type is set by the Sahaj admin; anything unknown falls back to physiotherapy
   const type: ClinicTypeKey = me.clinic && me.clinic.type in CLINIC_TYPES ? (me.clinic.type as ClinicTypeKey) : 'physio'

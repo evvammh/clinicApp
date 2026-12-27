@@ -1,0 +1,23 @@
+{
+  "name": "Sahaj",
+  "short_name": "Sahaj",
+  "description": "Simple clinic software: today's patients, visits, prescriptions and bills.",
+  "id": "/",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f7f5",
+  "theme_color": "#0d9474",
+  "lang": "en-IN",
+  "categories": ["medical", "business", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Today", "short_name": "Today", "url": "/?app=1#today", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Patients", "short_name": "Patients", "url": "/?app=1#patients", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

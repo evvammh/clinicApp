@@ -9,6 +9,7 @@ import { TomorrowReminders } from '../components/Reminders'
 import { SampleBanner } from '../components/SampleBanner'
 import { greeting, reasonFor } from '../lib/util'
 import { ageShort } from '../lib/paeds'
+import { InstallCard } from '../components/Install'
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const item = { hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: soft } }
@@ -55,6 +56,7 @@ export function Today() {
       </motion.div>
 
       <motion.div variants={item}><SampleBanner /></motion.div>
+      {mode === 'app' && <InstallCard />}
 
       {inSessionAll.length || nextUp ? (
         <motion.div variants={item}>

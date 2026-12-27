@@ -66,7 +66,8 @@ function Mark({ light }: { light?: boolean }) {
 }
 
 const DEVA = "'Noto Sans Devanagari', system-ui, sans-serif"
-const PhoneDemo = lazy(() => import('../components/LoginDemo'))
+// If the demo cannot load (offline, or an old page after an update), the sign-in page simply goes without it
+const PhoneDemo = lazy(() => import('../components/LoginDemo').catch(() => ({ default: (_: { intro?: React.ReactNode }) => <></> })))
 
 function Frame({ children }: { children: React.ReactNode }) {
   const intro = (
