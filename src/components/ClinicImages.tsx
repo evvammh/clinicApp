@@ -1,8 +1,8 @@
 // Settings card for the doctor's signature and the clinic's payment QR, the checkout QR,
 // and the signature block printed at the foot of sheets and prescriptions.
-import { Eraser, ImageUp, PenLine, QrCode, Trash2 } from 'lucide-react'
+import { Building2, Eraser, ImageUp, PenLine, QrCode, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { blobToDataUrl, cleanSignature, prepareQr, removeClinicImage, saveClinicImage, type ClinicImage } from '../lib/clinicImages'
+import { blobToDataUrl, cleanSignature, prepareLogo, prepareQr, removeClinicImage, saveClinicImage, type ClinicImage } from '../lib/clinicImages'
 import { qrSvg, upiLink } from '../lib/plans'
 import { useApp } from '../lib/store'
 import { Button, Card, CardTitle, Field, Input, Modal, Switch } from './ui'
@@ -10,8 +10,8 @@ import { Button, Card, CardTitle, Field, Input, Modal, Switch } from './ui'
 /** Where to load the signature or QR from, if the clinic has one. */
 export function useClinicImage(kind: ClinicImage): string | undefined {
   const { clinic, mode } = useApp()
-  if (mode !== 'app') return kind === 'signature' ? clinic.sigData : clinic.qrData
-  const v = kind === 'signature' ? clinic.sigV : clinic.qrV
+  if (mode !== 'app') return kind === 'signature' ? clinic.sigData : kind === 'logo' ? clinic.logoData : clinic.qrData
+  const v = kind === 'signature' ? clinic.sigV : kind === 'logo' ? clinic.logoV : clinic.qrV
   return v ? `/api/clinic/image/${kind}?v=${v}` : undefined
 }
 
@@ -94,21 +94,22 @@ export function SignatureQrSettings() {
   const { clinic, setClinic, mode, toast } = useApp()
   const sig = useClinicImage('signature')
   const qr = useClinicImage('payqr')
+  const logo = useClinicImage('logo')
   const [busy, setBusy] = useState<ClinicImage | null>(null)
   const [pad, setPad] = useState(false)
-  const sigInput = useRef<HTMLInputElement>(null), qrInput = useRef<HTMLInputElement>(null)
+  const sigInput = useRef<HTMLInputElement>(null), qrInput = useRef<HTMLInputElement>(null), logoInput = useRef<HTMLInputElement>(null)
   const save = async (kind: ClinicImage, blob: Blob) => {
     setBusy(kind)
     try {
-      if (mode !== 'app') setClinic(kind === 'signature' ? { sigData: await blobToDataUrl(blob) } : { qrData: await blobToDataUrl(blob) })
-      else { const v = await saveClinicImage(kind, blob); setClinic(kind === 'signature' ? { sigV: v } : { qrV: v }) }
-      toast(kind === 'signature' ? 'Signature saved; it prints on every sheet' : 'Payment QR saved')
+      if (mode !== 'app') { const u = await blobToDataUrl(blob); setClinic(kind === 'signature' ? { sigData: u } : kind === 'logo' ? { logoData: u } : { qrData: u }) }
+      else { const v = await saveClinicImage(kind, blob); setClinic(kind === 'signature' ? { sigV: v } : kind === 'logo' ? { logoV: v } : { qrV: v }) }
+      toast(kind === 'signature' ? 'Signature saved; it prints on every sheet' : kind === 'logo' ? 'Logo saved; it shows on prescriptions, bills and patient pages' : 'Payment QR saved')
     } catch (e) { toast(e instanceof Error ? e.message : 'Could not save', 'info') } finally { setBusy(null) }
   }
   const remove = async (kind: ClinicImage) => {
     try {
       if (mode === 'app') await removeClinicImage(kind)
-      setClinic(kind === 'signature' ? { sigV: undefined, sigData: undefined } : { qrV: undefined, qrData: undefined })
+      setClinic(kind === 'signature' ? { sigV: undefined, sigData: undefined } : kind === 'logo' ? { logoV: undefined, logoData: undefined } : { qrV: undefined, qrData: undefined })
     } catch (e) { toast(e instanceof Error ? e.message : 'Could not remove', 'info') }
   }
   const fromFile = (kind: ClinicImage) => async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,15 +117,22 @@ export function SignatureQrSettings() {
     if (!f) return
     if (!f.type.startsWith('image/')) { toast('Choose a photo or screenshot (JPG or PNG)', 'info'); return }
     const url = URL.createObjectURL(f)
-    try { await save(kind, kind === 'signature' ? await cleanSignature(url) : await prepareQr(url)) }
+    try { await save(kind, kind === 'signature' ? await cleanSignature(url) : kind === 'logo' ? await prepareLogo(url) : await prepareQr(url)) }
     catch (err) { toast(err instanceof Error ? err.message : 'Could not read that image', 'info') }
     finally { URL.revokeObjectURL(url) }
   }
   const upiOk = !clinic.upi || /^[\w.-]{2,}@[a-z]{2,}$/i.test(clinic.upi)
   return (
     <Card>
-      <CardTitle sub="Your signature prints on sheets and prescriptions; patients scan the QR to pay at checkout">Signature and payment QR</CardTitle>
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div id="set-logo" className="scroll-mt-24" />
+      <CardTitle sub="Your logo and signature print on prescriptions and bills; patients scan the QR to pay">Logo, signature and payment QR</CardTitle>
+      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <ImageSlot title="Clinic logo" hint="A PNG or JPG of your logo. Shown at the top of prescriptions, bills and the pages patients open." img={logo ? <img src={logo} alt="Your clinic logo" className="max-h-[110px] max-w-[85%] object-contain" /> : undefined}
+          empty={<span className="text-[13px] text-ink-3 flex items-center gap-2"><Building2 size={16} />No logo yet</span>} busy={busy === 'logo'}>
+          <Button size="sm" onClick={() => logoInput.current?.click()} disabled={!!busy}><ImageUp size={14} />{logo ? 'Replace logo' : 'Upload logo'}</Button>
+          {logo && <Button size="sm" variant="ghost" onClick={() => void remove('logo')} aria-label="Remove logo"><Trash2 size={14} />Remove</Button>}
+          <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Clinic logo image" onChange={fromFile('logo')} />
+        </ImageSlot>
         <ImageSlot title="Signature" hint="A photo of your signature on white paper, or sign on screen. The paper is removed automatically." img={sig ? <img src={sig} alt="Your signature" className="max-h-[110px] max-w-[85%] object-contain" /> : undefined}
           empty={<span className="text-[13px] text-ink-3 flex items-center gap-2"><PenLine size={16} />No signature yet</span>} busy={busy === 'signature'}>
           <Button size="sm" onClick={() => sigInput.current?.click()} disabled={!!busy}><ImageUp size={14} />{sig ? 'Replace photo' : 'Upload photo'}</Button>
@@ -151,5 +159,25 @@ export function SignatureQrSettings() {
       {!upiOk && <p className="text-[12.5px] text-bad-ink mt-2">That doesn't look like a UPI ID. It looks like name@bank.</p>}
       <SignaturePad open={pad} onClose={() => setPad(false)} onDone={(c) => { setPad(false); void cleanSignature(c).then((b) => save('signature', b)).catch((e) => toast(e instanceof Error ? e.message : 'Could not save', 'info')) }} />
     </Card>
+  )
+}
+
+/** The clinic's logo beside its name on printouts; nothing when there is none. */
+export function SheetLogo({ src, size = 44 }: { src?: string | null; size?: number }) {
+  const [ok, setOk] = useState(true)
+  useEffect(() => setOk(true), [src])
+  if (!src || !ok) return null
+  return <img src={src} alt="" onError={() => setOk(false)} className="object-contain shrink-0" style={{ height: size, maxWidth: size * 2.6 }} />
+}
+
+/** The logo on a page a patient opens from a link (looked up by the link itself); hidden until it loads. */
+export function LinkLogo({ token }: { token: string }) {
+  const [shown, setShown] = useState(false)
+  const [gone, setGone] = useState(false)
+  if (gone) return null
+  return (
+    <span className={`inline-flex items-center justify-center bg-white rounded-[14px] p-1.5 shadow-card shrink-0 ${shown ? '' : 'hidden'}`}>
+      <img src={`/api/public/logo/${encodeURIComponent(token)}`} alt="" className="h-10 max-w-[120px] object-contain" onLoad={() => setShown(true)} onError={() => setGone(true)} />
+    </span>
   )
 }

@@ -840,6 +840,13 @@ with sync_playwright() as p:
         assert call(bp, 'PUT', 'records/invoice/INV-T-DUE', {'data': {'id': 'INV-T-DUE', 'patientId': pid, 'date': iso(TODAY), 'items': [{'label': 'Home visit', 'amount': 1250}], 'total': 1250, 'mode': 'Cash', 'status': 'due'}})['status'] == 200
         clinic = call(bp, 'GET', 'me')['body']['clinic']
         assert call(bp, 'PUT', 'clinic', {'name': clinic['name'], 'data': {**clinic['data'], 'upi': 'ritu@okaxis', 'phone': '+91 98123 00099'}})['status'] == 200
+        # The clinic's logo: uploaded once in Settings, trimmed, then shown on bills and patient pages
+        bp.goto(BASE + '/#settings'); bp.reload()
+        bp.get_by_label('Clinic logo image').set_input_files('tests/fixtures/logo.png')
+        expect(bp.get_by_text('Logo saved; it shows on prescriptions, bills and patient pages')).to_be_visible(timeout=10000)
+        logo_px = bp.get_by_role('img', name='Your clinic logo').evaluate('i => new Promise(ok => { const t = () => i.complete && i.naturalWidth ? ok([i.naturalWidth, i.naturalHeight]) : setTimeout(t, 50); t() })')
+        assert logo_px[0] <= 600 and logo_px[0] < 880 and logo_px[1] < 400, logo_px  # trimmed of its white margins, at most 600 px
+        wait_saved(bp) if 'wait_saved' in globals() else bp.wait_for_timeout(2000)
         bp.goto(BASE + '/#billing'); bp.reload()
         bp.get_by_role('button', name=f"Open bill {paid['id']}: print or send").click()
         dlg = bp.get_by_role('dialog', name=f"Receipt {paid['id']}")
@@ -849,6 +856,7 @@ with sync_playwright() as p:
         dlg.get_by_role('button', name='Print').click()
         bp.wait_for_function("window.__printed === 1")
         assert bp.evaluate("document.querySelector('#print-root .bill-sheet') !== null")
+        assert bp.evaluate("!!document.querySelector('#print-root .bill-sheet img[src*=\"/api/clinic/image/logo\"]')")  # the logo prints
         # "Save as PDF" names the file after the patient and the visit date
         assert bp.evaluate('window.__title') == f"Receipt - Kamla Devi - {datetime.date.fromisoformat(paid['date']).strftime('%-d %b %Y')}", bp.evaluate('window.__title')
         bp.keyboard.press('Escape')
@@ -870,6 +878,9 @@ with sync_playwright() as p:
         href = pay.get_attribute('href')
         assert href.startswith('upi://pay?') and 'pa=ritu%40okaxis' in href and 'am=1250.00' in href, href
         expect(pp.get_by_role('link', name='Call the clinic')).to_have_attribute('href', 'tel:+919812300099')
+        # the logo on the patient's page: in the header and on the bill itself
+        pp.wait_for_function("[...document.images].filter(i => i.src.includes('/api/public/logo/') && i.naturalWidth > 0).length >= 2")
+        assert pp.evaluate("async () => (await fetch('/api/public/logo/AAAAAAAAAAAAAAAAAAAAAAAA')).status") == 404
         pp.screenshot(path='tests/shots/bill-patient.png', full_page=True)
         view = pp.evaluate("async t => (await fetch('/api/bill/' + t)).json()", tok)
         assert set(view) == {'clinic', 'patient', 'bill', 'bills'} and set(view['patient']) == {'name', 'age', 'sex', 'dob'}, view

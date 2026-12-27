@@ -7,6 +7,7 @@ import { Ring, Segmented } from '../components/ui'
 import { ANC, DANGER_SIGNS, TRIMESTER_TIPS, addDays, ancStatus, ancWindow, babySize, daysBetween, fmtShort, nextAnc } from '../lib/gynae'
 import { applyMode, applyTheme } from '../lib/store'
 import { whatsappUrl } from '../lib/util'
+import { LinkLogo } from '../components/ClinicImages'
 
 export interface BabyData { kind: 'baby'; first: string; clinic: string; phone: string; doctor: string; lang: 'en' | 'hi'; lmp: string; done: Record<string, string>; updatedAt: string }
 
@@ -24,7 +25,7 @@ const T = {
 }
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
-export function BabyJourney({ plan }: { plan: BabyData }) {
+export function BabyJourney({ plan, token }: { plan: BabyData; token: string }) {
   const [lang, setLang] = useState<'en' | 'hi'>(plan.lang === 'hi' ? 'hi' : 'en')
   useEffect(() => { applyTheme('gynae'); applyMode('light'); document.title = `${plan.clinic} · pregnancy journey` }, [plan.clinic])
   const t = T[lang]
@@ -43,7 +44,7 @@ export function BabyJourney({ plan }: { plan: BabyData }) {
         <svg className="absolute -right-14 -top-16 w-[280px] opacity-[.14]" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="86" fill="none" stroke="white" strokeWidth="14" /><circle cx="100" cy="100" r="40" fill="white" /></svg>
         <div className="relative max-w-[560px] mx-auto">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div>
+            <div className="flex items-center gap-2.5 min-w-0"><LinkLogo token={token} /><div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div></div>
             <div className="[&_*]:!text-[12.5px]"><Segmented value={lang} onChange={setLang} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} /></div>
           </div>
           <div className="mt-6 flex items-center gap-5">

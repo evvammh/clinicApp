@@ -59,7 +59,7 @@ export interface SyncInfo { state: 'synced' | 'saving' | 'offline'; queued: numb
 export interface Favs { meds?: Med[]; tests?: string[]; complaints?: string[]; dx?: string[]; advice?: string[]; exercises?: CustomExercise[]; treatments?: string[] }
 interface Clinic { reminders?: { enabled: boolean; lang: 'en' | 'hi' }; type: ClinicTypeKey; name: string; doctor: string; city: string; phone: string; onboarded: boolean; reg: string; quals?: string; address?: string; referrers?: string[]; favs?: Favs; prices?: Record<string, number>; sheetLang?: 'en' | 'hi'; seeded?: boolean
   /** Signature and payment QR: version numbers of the saved images (demo keeps the pictures in sigData / qrData) */
-  sigV?: number; qrV?: number; sigData?: string; qrData?: string; upi?: string; qrOnSheet?: boolean }
+  sigV?: number; qrV?: number; logoV?: number; sigData?: string; qrData?: string; logoData?: string; upi?: string; qrOnSheet?: boolean }
 
 interface State {
   plan: PlanSummary | null
@@ -532,7 +532,7 @@ async function enterApp(fromServer: Me) {
     const c = pc.data as { name?: string; data?: Record<string, unknown> }
     me = { ...me, clinic: { ...me.clinic, name: c.name ?? me.clinic.name, data: { ...(me.clinic.data as Record<string, unknown>), ...(c.data ?? {}) } } }
   }
-  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; prices: Record<string, number>; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean; sigV: number; qrV: number; upi: string; qrOnSheet: boolean }>
+  const d = (me.clinic?.data ?? {}) as Partial<{ doctor: string; city: string; phone: string; reg: string; quals: string; favs: Favs; prices: Record<string, number>; address: string; referrers: string[]; sheetLang: 'en' | 'hi'; reminders: { enabled: boolean; lang: 'en' | 'hi' }; ai: boolean; aiPlugins: State['aiPlugins']; packages: Pkg[]; fee: number; seeded: boolean; sigV: number; qrV: number; logoV: number; upi: string; qrOnSheet: boolean }>
   const data = withPending(await api<Parameters<typeof assemble>[0] & { file?: FileMeta[]; reminders?: ReminderRow[] }>('data'), pending)
   const a = assemble(data)
   // The clinic type is set by the Sahaj admin; anything unknown falls back to physiotherapy
@@ -540,7 +540,7 @@ async function enterApp(fromServer: Me) {
   applyTheme(type)
   set({
     user: me.user,
-    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', favs: d.favs ?? {}, prices: d.prices ?? {}, address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, sigV: d.sigV, qrV: d.qrV, upi: d.upi ?? '', qrOnSheet: d.qrOnSheet ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
+    clinic: { type, onboarded: true, name: me.clinic?.name ?? 'My clinic', doctor: withDr(d.doctor ?? me.user.name), city: d.city ?? '', phone: d.phone ?? '', reg: d.reg ?? '', quals: d.quals ?? '', favs: d.favs ?? {}, prices: d.prices ?? {}, address: d.address ?? '', referrers: d.referrers ?? [], sheetLang: d.sheetLang ?? 'en', seeded: d.seeded ?? false, sigV: d.sigV, qrV: d.qrV, logoV: d.logoV, upi: d.upi ?? '', qrOnSheet: d.qrOnSheet ?? false, reminders: d.reminders ?? { enabled: false, lang: d.sheetLang ?? 'hi' } },
     lang: d.sheetLang ?? 'en',
     ai: d.ai ?? true,
     aiPlugins: d.aiPlugins ?? useApp.getState().aiPlugins,

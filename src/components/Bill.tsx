@@ -7,7 +7,7 @@ import { ageShort } from '../lib/paeds'
 import { fileDate, printSheet } from '../lib/print'
 import { useApp } from '../lib/store'
 import { credentials, waCancel, waPending, waSend } from '../lib/util'
-import { useClinicImage, PayQr } from './ClinicImages'
+import { useClinicImage, PayQr, SheetLogo } from './ClinicImages'
 import { Button, Modal, Segmented } from './ui'
 
 // ---------- amount in words, Indian style (lakh, crore) ----------
@@ -44,7 +44,7 @@ const modeText = (b: BillData) => (b.status === 'due' ? 'Due' : b.mode === 'Pack
  * The bill as it prints: letterhead, items, total in figures and words, paid or due, signature.
  * Several bills of one patient print as one bill, one line per visit, with what is paid and due.
  */
-export function BillSheet({ clinic, patient, bills, sig, payQr, className = '' }: { clinic: BillClinic; patient: BillPatient; bills: BillData[]; sig?: string | null; payQr?: React.ReactNode; className?: string }) {
+export function BillSheet({ clinic, patient, bills, sig, logo, payQr, className = '' }: { clinic: BillClinic; patient: BillPatient; bills: BillData[]; sig?: string | null; logo?: string | null; payQr?: React.ReactNode; className?: string }) {
   const list = [...bills].sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id))
   const one = list.length === 1 ? list[0] : null
   const total = list.reduce((a, b) => a + b.total, 0)
@@ -56,11 +56,11 @@ export function BillSheet({ clinic, patient, bills, sig, payQr, className = '' }
   return (
     <article className={`print-area bill-sheet bg-white text-[#0e1815] rounded-[10px] p-6 flex flex-col gap-4 ${className}`} style={{ ['--ink' as string]: '14 24 21' }} aria-label={due ? 'Bill' : 'Receipt'}>
       <header className="flex justify-between gap-4 border-b-2 border-accent pb-3">
-        <div>
+        <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0"><SheetLogo src={logo} size={46} /><div>
           <div className="font-bold text-[16px] leading-tight">{clinic.name}</div>
           <div className="text-[12px] text-[#3c4a45] mt-0.5">{clinic.doctor}</div>
           {credentials(clinic.quals, clinic.reg) && <div className="text-[11px] text-[#62706b]">{credentials(clinic.quals, clinic.reg)}</div>}
-        </div>
+        </div></div>
         <div className="text-right text-[11.5px] text-[#62706b] leading-snug">
           {clinic.address || clinic.city ? <div>{clinic.address || clinic.city}</div> : null}
           {clinic.phone ? <div>{clinic.phone}</div> : null}
@@ -164,6 +164,7 @@ export function BillDialog({ inv, invs, onClose }: { inv?: Invoice | null; invs?
   const s = useApp()
   const sig = useClinicImage('signature')
   const qrImg = useClinicImage('payqr')
+  const logo = useClinicImage('logo')
   const [collecting, setCollecting] = useState(false)
   const [mode, setMode] = useState<Invoice['mode']>('UPI')
   const picked = invs?.length ? invs : inv ? [inv] : []
@@ -190,7 +191,7 @@ export function BillDialog({ inv, invs, onClose }: { inv?: Invoice | null; invs?
       {open && (collecting
         ? <div className="flex flex-col gap-4"><p className="text-[14px]">{p?.name} · {dueList.length > 1 ? `${dueList.length} unpaid visits` : dueList[0]?.items.map((x) => x.label).join(', ')} · {rupees(dueAmt)}</p>
             <Segmented size="md" value={mode} onChange={setMode} options={[{ value: 'UPI', label: 'UPI' }, { value: 'Cash', label: 'Cash' }, { value: 'Card', label: 'Card' }]} /></div>
-        : <div className="bg-ink/[.04] rounded-[16px] p-3"><BillSheet clinic={s.clinic} patient={patientLine(p)} bills={live} sig={sig} payQr={qrImg || s.clinic.upi ? <PayQr amount={dueAmt} size={64} note={live.length > 1 ? `${live.length} visits` : live[0].id} /> : null} className="shadow-card" /></div>)}
+        : <div className="bg-ink/[.04] rounded-[16px] p-3"><BillSheet clinic={s.clinic} patient={patientLine(p)} bills={live} sig={sig} logo={logo} payQr={qrImg || s.clinic.upi ? <PayQr amount={dueAmt} size={64} note={live.length > 1 ? `${live.length} visits` : live[0].id} /> : null} className="shadow-card" /></div>)}
     </Modal>
   )
 }

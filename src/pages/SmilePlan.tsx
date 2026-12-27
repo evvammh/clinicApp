@@ -9,6 +9,7 @@ import { rupees } from '../lib/data'
 import { CONDS, PROC_HI, planTotals, procOf, stepValueDone, toothName, type Chart, type CondKey, type Dentition, type TxStep } from '../lib/dental'
 import { applyMode, applyTheme } from '../lib/store'
 import { whatsappUrl } from '../lib/util'
+import { LinkLogo } from '../components/ClinicImages'
 
 export interface SmileData { kind: 'smile'; first: string; clinic: string; phone: string; doctor: string; lang: 'en' | 'hi'; dentition: Dentition; teeth: Chart; steps: TxStep[]; files: string[]; updatedAt: string }
 
@@ -34,7 +35,7 @@ export function SmilePlan({ plan, token }: { plan: SmileData; token: string }) {
         <svg className="absolute -right-16 -top-20 w-[300px] opacity-[.14]" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.2" aria-hidden="true"><path d="M8 3C5 3 3.5 5.5 4.5 9c.8 2.8 1 6 2 10 .6 2 2.5 2 2.8-.2L10 14h4l.7 4.8c.3 2.2 2.2 2.2 2.8.2 1-4 1.2-7.2 2-10C20.5 5.5 19 3 16 3c-1.6 0-2.6.8-4 .8S9.6 3 8 3z" /></svg>
         <div className="relative max-w-[640px] mx-auto">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div>
+            <div className="flex items-center gap-2.5 min-w-0"><LinkLogo token={token} /><div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div></div>
             <div className="[&_*]:!text-[12.5px]"><Segmented value={lang} onChange={setLang} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} /></div>
           </div>
           <div className="mt-6 flex items-center gap-5">

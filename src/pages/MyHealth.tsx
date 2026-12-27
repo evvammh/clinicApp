@@ -9,6 +9,7 @@ import { Segmented } from '../components/ui'
 import type { Med } from '../lib/data'
 import { applyMode, applyTheme } from '../lib/store'
 import { whatsappUrl } from '../lib/util'
+import { LinkLogo } from '../components/ClinicImages'
 
 interface Reading { date: string; bpSys?: number; bpDia?: number; fbs?: number; ppbs?: number; hba1c?: number; weight?: number }
 export interface HealthData { kind: 'health'; first: string; clinic: string; phone: string; doctor: string; lang: 'en' | 'hi'; start: string; meds: Med[]; conditions: string[]; readings: Reading[]; due: string[]; next: { date: string; time: string } | null; updatedAt: string }
@@ -44,7 +45,7 @@ export function MyHealth({ plan, token }: { plan: HealthData; token: string }) {
       <header className="grad text-white px-5 pt-7 pb-14">
         <div className="max-w-[560px] mx-auto">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div>
+            <div className="flex items-center gap-2.5 min-w-0"><LinkLogo token={token} /><div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div></div>
             <div className="[&_*]:!text-[12.5px]"><Segmented value={lang} onChange={setLang} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} /></div>
           </div>
           <div className="mt-6 text-[15px] opacity-90">{t.hello} {plan.first},</div>

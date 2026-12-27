@@ -13,6 +13,7 @@ import { CLINIC_TYPES, type ClinicTypeKey } from '../lib/data'
 
 const themeFor = (t: unknown) => applyTheme((typeof t === 'string' && t in CLINIC_TYPES ? t : 'physio') as ClinicTypeKey)
 import { withDr } from '../lib/util'
+import { LinkLogo } from '../components/ClinicImages'
 
 function Centre({ children }: { children: React.ReactNode }) {
   return <div className="min-h-full flex items-center justify-center p-8 text-center">{children}</div>
@@ -119,7 +120,7 @@ export function RxView({ token }: { token: string }) {
     <div className="min-h-full bg-bg">
       <header className="grad text-white px-6 pt-8 pb-14">
         <div className="max-w-[640px] mx-auto">
-          <div className="text-[13px] font-medium opacity-85">{rx.clinic}</div>
+          <div className="flex items-center gap-2.5"><LinkLogo token={token} /><div className="text-[13px] font-medium opacity-85">{rx.clinic}</div></div>
           <h1 className="text-[28px] font-bold tracking-[-0.03em] leading-tight mt-1">{t.hello} {rx.first}</h1>
           <p className="text-[14.5px] opacity-90 mt-1">{t.yours} · {rx.lang === 'hi' ? `${withDr(rx.doctor)} ${t.from}` : `${t.from} ${withDr(rx.doctor)}`}</p>
         </div>
@@ -183,13 +184,13 @@ export function BillPage({ token }: { token: string }) {
     <div className="min-h-full bg-bg">
       <header className="grad text-white px-6 pt-8 pb-14">
         <div className="max-w-[640px] mx-auto">
-          <div className="text-[13px] font-medium opacity-85">{v.clinic.name}</div>
+          <div className="flex items-center gap-2.5"><LinkLogo token={token} /><div className="text-[13px] font-medium opacity-85">{v.clinic.name}</div></div>
           <h1 className="text-[28px] font-bold tracking-[-0.03em] leading-tight mt-1">{due ? 'Your bill' : 'Your receipt'}</h1>
           <p className="text-[14.5px] opacity-90 mt-1">{due ? `₹${dueAmt.toLocaleString('en-IN')} to pay` : `₹${total.toLocaleString('en-IN')} · paid, thank you`}</p>
         </div>
       </header>
       <main className="max-w-[640px] mx-auto px-4 -mt-8 pb-12 flex flex-col gap-4">
-        <BillSheet clinic={v.clinic} patient={v.patient} bills={bills} sig={v.clinic.signature ? `${base}/signature` : null} payQr={payQr} className="shadow-card border border-line" />
+        <BillSheet clinic={v.clinic} patient={v.patient} bills={bills} logo={`/api/public/logo/${encodeURIComponent(token)}`} sig={v.clinic.signature ? `${base}/signature` : null} payQr={payQr} className="shadow-card border border-line" />
         {pay && <a href={pay} className="h-14 rounded-[18px] grad text-white font-semibold text-[16px] flex items-center justify-center gap-2 shadow-card"><IndianRupee size={18} />Pay ₹{dueAmt.toLocaleString('en-IN')} by UPI</a>}
         <div className="flex flex-col sm:flex-row gap-3">
           <Button size="lg" className="sm:flex-1" onClick={() => printBill(bills, v.patient.name)}><Printer size={17} />Print or save as PDF</Button>

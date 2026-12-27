@@ -10,7 +10,7 @@ import { CLINIC_TYPES, customExId, EXERCISES, EXTRA_CHARGES, FREQ_HI, MED_NOTES,
 import { fmtDate, todayIst } from '../lib/plans'
 import { sittingsToday } from '../lib/dental'
 import { fileDate, printSheet } from '../lib/print'
-import { PayQr, PrintFoot, useClinicImage } from '../components/ClinicImages'
+import { PayQr, PrintFoot, SheetLogo, useClinicImage } from '../components/ClinicImages'
 import { GynaeSessionExtras } from '../components/Gynae'
 import { ChronicTrends, ConditionsCard, HealthShare, RepeatRx, Timetable, VitalsCard, timetableText, vitalsLine } from '../components/Chronic'
 import { lastHeight } from '../lib/chronic'
@@ -113,6 +113,7 @@ function PatientStrip() {
 
 function PhysioSession() {
   const s = useApp()
+  const logo = useClinicImage('logo')
   const d = s.draft!
   const p = s.patients.find((x) => x.id === d.patientId)!
   const reg = REGIONS[d.region]
@@ -280,7 +281,7 @@ function PhysioSession() {
             ) : (
               <motion.article key="paper" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3.5" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Preview of the printed sheet">
                 <div className="flex justify-between gap-3 pb-3 border-b-2 border-[rgb(var(--accent))]">
-                  <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : CLINIC_TYPES.physio.quals, s.clinic.reg)}</div></div>
+                  <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3"><SheetLogo src={logo} size={42} /><div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : CLINIC_TYPES.physio.quals, s.clinic.reg)}</div></div></div>
                   <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}{s.clinic.phone ? <><br />{s.clinic.phone}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 </div>
                 <div className="text-[13px]"><strong>{p.name}</strong>, {ageShort(p)} {p.sex} · {hi ? reg.hi : d.region}</div>
@@ -503,6 +504,7 @@ function AddBox({ label, placeholder, onAdd, list }: { label: string; placeholde
 
 function ConsultSession() {
   const s = useApp()
+  const logo = useClinicImage('logo')
   const d = s.draft!
   const ct = CLINIC_TYPES[s.clinic.type]
   const p = s.patients.find((x) => x.id === d.patientId)!
@@ -627,7 +629,7 @@ function ConsultSession() {
             <Segmented value={s.lang} onChange={s.setLang} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिंदी' }]} /></div>
           <article className="print-area bg-white text-[#0e1815] rounded-[10px] shadow-pop p-6 flex flex-col gap-3" style={{ ['--ink' as string]: '14 24 21' }} aria-label="Prescription">
             <div className="flex justify-between gap-3 border-b-2 border-accent pb-3">
-              <div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div>
+              <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3"><SheetLogo src={logo} size={42} /><div><div className="font-bold text-[15px]">{s.clinic.doctor}</div><div className="text-[11.5px] text-[#62706b]">{credentials(s.mode === 'app' ? s.clinic.quals : ct.quals, s.clinic.reg)}</div></div></div>
               <div className="text-right text-[11.5px] text-[#62706b]">{s.clinic.name}{s.clinic.address ? <><br />{s.clinic.address}</> : null}<br />{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
             </div>
             <div className="text-[13px]"><strong>{p.name}</strong>, {ageShort(p)} {p.sex}</div>

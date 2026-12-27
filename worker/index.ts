@@ -83,6 +83,15 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const sn = p.match(/^\/api\/s\/([A-Za-z0-9_-]{20,40})$/)
   if (sn && m === 'GET') return snapInfo(env, sn[1])
   if (sn && m === 'PUT') return snapUpload(req, env, sn[1])
+  // Public: the clinic's logo on pages patients open from a link (exercise plan, prescription, bill)
+  const lg = p.match(/^\/api\/public\/logo\/([A-Za-z0-9_-]{16,60})$/)
+  if (lg && m === 'GET') {
+    const t = lg[1]
+    const row = await env.DB.prepare(`SELECT clinic_id FROM shares WHERE token = ?1 UNION ALL SELECT clinic_id FROM rx_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM bill_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM snaps WHERE token = ?1 LIMIT 1`).bind(t).first<{ clinic_id: string }>()
+    const got = row ? await env.FILES.getWithMetadata<{ type: string }>(`${row.clinic_id}/_clinic_logo`, 'arrayBuffer') : null
+    if (!got?.value) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, max-age=300' } })
+    return new Response(got.value, { headers: { 'Content-Type': got.metadata?.type ?? 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } })
+  }
   // Public: a bill or receipt, opened from WhatsApp
   const bv = p.match(/^\/api\/bill\/([A-Za-z0-9_-]{20,40})$/)
   if (bv && m === 'GET') return billView(env, bv[1])
@@ -213,8 +222,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     await env.DB.prepare('UPDATE clinics SET data = ? WHERE id = ?').bind(JSON.stringify(data), s.clinicId).run()
     return json({ ok: true })
   }
-  // Clinic signature and payment QR: small images kept beside the clinic, shown on printouts and at checkout
-  const ci = p.match(/^\/api\/clinic\/image\/(signature|payqr)$/)
+  // Clinic logo, signature and payment QR: small images kept beside the clinic, shown on printouts and at checkout
+  const ci = p.match(/^\/api\/clinic\/image\/(signature|payqr|logo)$/)
   if (ci) {
     const key = `${s.clinicId}/_clinic_${ci[1]}`
     if (m === 'GET') {

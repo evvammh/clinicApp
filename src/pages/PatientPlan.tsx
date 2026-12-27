@@ -10,6 +10,7 @@ import { applyMode, applyTheme } from '../lib/store'
 import { SmilePlan, type SmileData } from './SmilePlan'
 import { BabyJourney, type BabyData } from './BabyJourney'
 import { MyHealth, type HealthData } from './MyHealth'
+import { LinkLogo } from '../components/ClinicImages'
 
 interface Plan { first: string; clinic: string; phone: string; doctor: string; next: string; lang: 'en' | 'hi'; exercises: { id: string; sets: number; reps: number; hold?: number; freq: Freq; name?: string; cue?: string }[]; updatedAt: string }
 
@@ -47,7 +48,7 @@ export function PatientPlan({ token }: { token: string }) {
 
   const t = T[lang]
   if (plan && (plan as unknown as { kind?: string }).kind === 'smile') return <SmilePlan plan={plan as unknown as SmileData} token={token} />
-  if (plan && (plan as unknown as { kind?: string }).kind === 'baby') return <BabyJourney plan={plan as unknown as BabyData} />
+  if (plan && (plan as unknown as { kind?: string }).kind === 'baby') return <BabyJourney plan={plan as unknown as BabyData} token={token} />
   if (plan && (plan as unknown as { kind?: string }).kind === 'health') return <MyHealth plan={plan as unknown as HealthData} token={token} />
   if (err) return <div className="min-h-full flex items-center justify-center p-8 text-center"><div><AlertTriangle className="mx-auto text-warn-ink" /><p className="mt-3 text-[16px]">{err}</p></div></div>
   if (!plan) return <div className="min-h-full flex items-center justify-center text-ink-3">{T.en.loading}</div>
@@ -61,7 +62,7 @@ export function PatientPlan({ token }: { token: string }) {
         <svg className="absolute -right-20 -top-16 w-[300px] opacity-[.14]" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" fill="none" stroke="white" strokeWidth="16" /><circle cx="100" cy="100" r="54" fill="none" stroke="white" strokeWidth="9" /></svg>
         <div className="relative max-w-[560px] mx-auto">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div>
+            <div className="flex items-center gap-2.5 min-w-0"><LinkLogo token={token} /><div className="text-[13px] font-semibold opacity-90 truncate">{plan.clinic}</div></div>
             <div className="[&_*]:!text-[12.5px]"><Segmented value={lang} onChange={setLang} options={[{ value: 'hi', label: 'हिंदी' }, { value: 'en', label: 'English' }]} /></div>
           </div>
           <h1 className="text-[34px] font-bold tracking-[-0.04em] leading-tight mt-5">{t.hello}, {plan.first}</h1>
