@@ -123,7 +123,7 @@ export function BookDialog() {
         </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-[12.5px] font-semibold text-ink-2">Day</span>
-          <div className="flex gap-1.5 overflow-x-auto scroll-thin pb-1">
+          <div className="flex gap-1.5 overflow-x-auto [&>*]:shrink-0 scroll-thin pb-1">
             {days.map((d) => {
               const v = iso(d); const on = v === date
               return (

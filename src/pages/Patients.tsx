@@ -161,7 +161,7 @@ export function PatientProfile() {
 
       {p.precaution && <div className="px-4 py-2.5 rounded-[16px] bg-warn-bg text-warn-ink text-[13.5px] font-medium">{p.precaution}</div>}
 
-      <div className="flex gap-1 border-b border-line overflow-x-auto">
+      <div className="flex gap-1 border-b border-line overflow-x-auto [&>*]:shrink-0">
         {([['progress', showClinical ? 'Progress' : 'Overview'], ...(clinical ? [['sessions', physio ? 'Sessions' : 'Visits']] as const : []), ['billing', 'Bills'], ['files', `Files${myFiles ? ` (${myFiles})` : ''}`]] as const).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={clsx('h-11 px-4 text-[14px] font-semibold border-b-2 -mb-px whitespace-nowrap', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-3 hover:text-ink')}>{l}</button>
         ))}

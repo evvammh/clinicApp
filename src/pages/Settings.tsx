@@ -13,7 +13,7 @@ import { DentalPrices } from '../components/Dental'
 import { onPhone, setWaTarget, waTarget, withDr, type WaTarget } from '../lib/util'
 import { InstallSettings } from '../components/Install'
 
-const SECTIONS = [['clinic', 'Clinic'], ['plan', 'Subscription'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
+const SECTIONS = [['clinic', 'Clinic'], ['plan', 'Subscription'], ['type', 'Clinic type'], ['packages', 'Packages and fees'], ['install', 'Sahaj icon'], ['whatsapp', 'WhatsApp'], ['hours', 'Working hours'], ['team', 'Team'], ['reminders', 'Reminders'], ['ai', 'AI plugins'], ['account', 'Your account'], ['privacy', 'Privacy and data']] as const
 
 export function Settings() {
   const { clinic, setClinic, setType, aiPlugins, setPlugin, ai, toggleAi, toast, mode, packages: pkgs, setPackages, fee, setFee, signOut, user } = useApp()
@@ -36,8 +36,8 @@ export function Settings() {
     <div className="flex flex-col gap-5">
       <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Settings</h1><p className="text-[13.5px] text-ink-3">Changes save as you go</p></div>
       <div className="grid lg:grid-cols-[200px_minmax(0,1fr)] gap-6 items-start">
-        <nav className="lg:sticky lg:top-24 flex lg:flex-col gap-1 overflow-x-auto scroll-thin -mx-1 px-1" aria-label="Settings sections">
-          {SECTIONS.filter(([id]) => real || (id !== 'reminders' && id !== 'account' && id !== 'plan')).map(([id, l]) => <button key={id} type="button" onClick={() => jump(id)} className="h-10 px-3 rounded-[10px] text-[14px] font-medium text-ink-2 hover:bg-ink/[.04] text-left whitespace-nowrap">{l}</button>)}
+        <nav className="lg:sticky lg:top-24 flex lg:flex-col gap-1.5 lg:gap-1 overflow-x-auto scroll-thin -mx-1 px-1 pb-1 [&>*]:shrink-0" aria-label="Settings sections">
+          {SECTIONS.filter(([id]) => (real || (id !== 'reminders' && id !== 'account' && id !== 'plan')) && !(id === 'whatsapp' && onPhone())).map(([id, l]) => <button key={id} type="button" onClick={() => jump(id)} className="h-9 lg:h-10 px-3.5 lg:px-3 rounded-full lg:rounded-[10px] border border-line-2 lg:border-0 bg-surface lg:bg-transparent text-[13.5px] lg:text-[14px] font-medium text-ink-2 hover:bg-ink/[.04] text-left whitespace-nowrap">{l}</button>)}
         </nav>
         <div className="flex flex-col gap-5 max-w-[860px]">
           <Card><div id="set-clinic" className="scroll-mt-24" />

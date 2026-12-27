@@ -198,7 +198,7 @@ function PhysioSession() {
           <Card>
             <CardTitle sub={`${d.exercises.length} in the home programme`}
               right={<Segmented value={lib} onChange={setLib} options={[{ value: 'suggested', label: d.region }, { value: 'all', label: 'All' }]} />}>Exercises</CardTitle>
-            <div className="-mx-5 sm:-mx-6 px-5 sm:px-6 flex gap-3 overflow-x-auto scroll-thin pb-3 snap-x">
+            <div className="-mx-5 sm:-mx-6 px-5 sm:px-6 flex gap-3 overflow-x-auto [&>*]:shrink-0 scroll-thin pb-3 snap-x">
               {libList.map((e, i) => {
                 const added = d.exercises.some((x) => x.id === e.id)
                 return (

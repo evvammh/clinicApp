@@ -28,7 +28,8 @@ export function Reports() {
 }
 
 function ReportsInner() {
-  const { invoices, patients, appointments } = useApp()
+  const { invoices, patients, appointments, clinic } = useApp()
+  const physio = clinic.type === 'physio'
   const [range, setRange] = useState<Range>('month')
   const [withSample, setWithSample] = useState(true)
   const hasSample = patients.some((p) => isSample(p.id))
@@ -113,7 +114,7 @@ function ReportsInner() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Kpi label="Collected" value={r.collected} money prev={r.collectedPrev} hero />
-        <Kpi label="Sessions done" value={r.sess} prev={r.sessPrev} />
+        <Kpi label={physio ? 'Sessions done' : 'Visits done'} value={r.sess} prev={r.sessPrev} />
         <Kpi label="New patients" value={r.newP} />
         <Kpi label="Packages sold" value={r.pkgCount} sub={r.pkgValue ? rupees(r.pkgValue) : 'none yet'} />
       </div>
