@@ -109,7 +109,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-2 pb-32 lg:pb-12 max-w-[1440px] w-full mx-auto"><PlanBanner />{children}</main>
       </div>
 
-      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 glass border border-line/80 rounded-[24px] shadow-pop flex p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]" aria-label="Main">
+      <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 bg-surface/[.97] backdrop-blur-xl border border-line-2 rounded-[24px] shadow-pop flex p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]" aria-label="Main">
         {nav.map(({ view: v, label, icon: Icon }) => (
           <button key={v} type="button" onClick={() => go(v)} aria-current={navActive(v) ? 'page' : undefined}
             className={clsx('relative flex-1 flex flex-col items-center justify-center gap-0.5 h-14 rounded-[18px] text-[10.5px] font-semibold', navActive(v) ? 'text-white' : 'text-ink-3')}>
@@ -136,7 +136,7 @@ function TopBar() {
   }, [])
   return (
     <header className={clsx('sticky top-0 z-30 transition-[background-color,box-shadow,border-color] duration-300 border-b',
-      scrolled ? 'bg-bg/90 backdrop-blur-xl backdrop-saturate-150 border-line shadow-[0_8px_24px_-16px_rgb(0_0_0/.25)]' : 'bg-transparent border-transparent')}>
+      scrolled ? 'bg-bg/[.97] backdrop-blur-xl backdrop-saturate-150 border-line shadow-[0_8px_24px_-16px_rgb(0_0_0/.25)]' : 'bg-transparent border-transparent')}>
       <div className="flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-8 h-[76px] max-w-[1440px] mx-auto">
         <div className="lg:hidden"><Logo size={34} /></div>
         <button type="button" onClick={() => setPalette(true)} className="glass flex-1 max-w-[540px] flex items-center gap-3 h-12 px-4 rounded-[16px] border border-line/80 text-ink-3 text-[14px] hover:border-ink-4 text-left shadow-card">

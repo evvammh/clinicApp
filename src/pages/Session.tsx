@@ -97,8 +97,8 @@ function PatientStrip() {
           {physio && (p.pkg
             ? <div className="px-4 py-2.5 rounded-[16px] bg-ink/[.04] leading-tight"><div className="text-[11.5px] text-ink-3 font-medium">Package</div><div className="text-[15px] font-bold num">Session {p.pkg.used + 1}<span className="text-ink-3 font-medium"> / {p.pkg.total}</span></div></div>
             : <Badge tone="warn">No package · pay per session</Badge>)}
-          <div className="px-4 py-2.5 rounded-[16px] bg-ink text-on leading-tight min-w-[92px]">
-            <div className="text-[11.5px] opacity-70 font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-accent-2 animate-pulse" />Live</div>
+          <div className="px-4 py-2.5 rounded-[16px] grad text-white leading-tight min-w-[92px] shadow-card">
+            <div className="text-[11.5px] opacity-85 font-medium flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />Live</div>
             <div className="text-[15px] font-bold num">{elapsed}</div>
           </div>
           <Button size="sm" variant="ghost" onClick={() => go('patient', p.id)}><History size={15} />History</Button>

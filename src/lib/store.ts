@@ -169,6 +169,8 @@ function readTheme(): Theme {
 }
 export function applyMode(t: Theme) {
   document.documentElement.dataset.theme = t
+  // The phone's status bar (and the installed app's title bar) follows light or dark, not a fixed green
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#090e0d' : '#f3f5f3')
   try { localStorage.setItem('sahaj.theme', t) } catch { /* blocked */ }
 }
 
