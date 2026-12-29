@@ -34,10 +34,34 @@ export function inWords(amount: number) {
 
 export interface BillClinic { name: string; doctor: string; quals?: string; reg?: string; address?: string; city?: string; phone?: string; upi?: string }
 export interface BillPatient { name: string; age?: number | null; sex?: string; dob?: string }
-export interface BillData { id: string; date: string; items: { label: string; amount: number }[]; total: number; mode: Invoice['mode'] | string; status: 'paid' | 'due' | string }
+export interface BillData { id: string; date: string; items: { label: string; amount: number; qty?: number; rate?: number }[]; total: number; mode: Invoice['mode'] | string; status: 'paid' | 'due' | string; period?: { from: string; to: string }; dates?: string[]; note?: string }
+
+const dayCount = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000) + 1
+/** "2, 4, 9 Dec · 3, 5 Jan 2027": chosen days, grouped by month */
+export function datesText(dates: string[]) {
+  const ds = [...new Set(dates)].sort()
+  const groups: { key: string; days: number[]; year: string }[] = []
+  for (const d of ds) {
+    const key = d.slice(0, 7), g = groups[groups.length - 1]
+    if (g?.key === key) g.days.push(+d.slice(8)); else groups.push({ key, days: [+d.slice(8)], year: d.slice(0, 4) })
+  }
+  return groups.map((g, i) => {
+    const mon = new Date(g.key + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short' })
+    const lastOfYear = i === groups.length - 1 || groups[i + 1].year !== g.year
+    return `${g.days.join(', ')} ${mon}${lastOfYear ? ' ' + g.year : ''}`
+  }).join(' · ')
+}
+/** What a made bill covers, in words: "1 Dec to 15 Dec 2026 (15 days)" or the chosen dates */
+export function coverText(b: Pick<BillData, 'period' | 'dates'>) {
+  if (b.period) return `${short(b.period.from).replace(b.period.from.slice(0, 4) === b.period.to.slice(0, 4) ? / \d{4}$/ : /$^/, '')} to ${short(b.period.to)} (${dayCount(b.period.from, b.period.to)} day${dayCount(b.period.from, b.period.to) > 1 ? 's' : ''})`
+  if (b.dates?.length) return `${datesText(b.dates)} (${b.dates.length} day${b.dates.length > 1 ? 's' : ''})`
+  return ''
+}
 
 const short = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
+/** "₹500", or "−₹500" for a discount */
+const money = (n: number) => (n < 0 ? `−${rupees(-n)}` : rupees(n))
 const modeText = (b: BillData) => (b.status === 'due' ? 'Due' : b.mode === 'Package' ? 'Package' : `Paid · ${b.mode}`)
 
 /**
@@ -71,8 +95,9 @@ export function BillSheet({ clinic, patient, bills, sig, logo, payQr, className 
           <div className="text-[19px] font-bold tracking-[-0.01em]">{due ? 'Bill' : 'Receipt'}</div>
           <div className="text-[12.5px] mt-1"><span className="text-[#62706b]">For </span><strong>{patient.name}</strong>{age || patient.sex ? <span className="text-[#62706b]">, {[age, patient.sex].filter(Boolean).join(' ')}</span> : null}</div>
           {span && <div className="text-[12px] text-[#62706b] mt-0.5">{span}</div>}
+          {one && coverText(one) && <div className="text-[12.5px] mt-1"><span className="text-[#62706b]">{one.period ? 'Treatment period: ' : 'Treatment dates: '}</span><span className="font-medium">{coverText(one)}</span></div>}
         </div>
-        <div className="text-right text-[12px] leading-snug">{one ? <><div className="num font-semibold">{one.id}</div><div className="text-[#62706b]">{short(one.date)}</div></> : <div className="text-[#62706b]">Issued {short(new Date().toISOString().slice(0, 10))}</div>}</div>
+        <div className="text-right text-[12px] leading-snug shrink-0">{one ? <><div className="num font-semibold whitespace-nowrap">{one.id}</div><div className="text-[#62706b]">{short(one.date)}</div></> : <div className="text-[#62706b]">Issued {short(new Date().toISOString().slice(0, 10))}</div>}</div>
       </div>
       <table className="w-full text-[13px]">
         <thead><tr className="text-left text-[11.5px] text-[#62706b] border-b border-[#e3e8e6]">
@@ -80,12 +105,12 @@ export function BillSheet({ clinic, patient, bills, sig, logo, payQr, className 
           <th className="font-semibold py-1.5">Description</th><th className="font-semibold py-1.5 text-right">Amount</th></tr></thead>
         <tbody>{one
           ? one.items.map((it, i) => (
-              <tr key={i} className="border-b border-[#eef1f0]"><td className="py-2 text-[#62706b] num align-top">{i + 1}</td><td className="py-2 pr-3">{it.label}</td><td className="py-2 text-right num whitespace-nowrap align-top">{it.amount ? rupees(it.amount) : '—'}</td></tr>
+              <tr key={i} className="border-b border-[#eef1f0]"><td className="py-2 text-[#62706b] num align-top">{i + 1}</td><td className="py-2 pr-3">{it.label}{it.qty && it.rate && it.amount > 0 && !(it.qty === 1 && it.rate === it.amount) ? <div className="text-[11.5px] text-[#62706b] num">{it.qty} × {rupees(it.rate)}</div> : null}</td><td className="py-2 text-right num whitespace-nowrap align-top">{it.amount ? money(it.amount) : '—'}</td></tr>
             ))
           : list.map((b) => (
               <tr key={b.id} className="border-b border-[#eef1f0]">
                 <td className="py-2 text-[#3c4a45] num align-top whitespace-nowrap">{short(b.date)}</td>
-                <td className="py-2 pr-3">{b.items.map((x) => x.label).join(', ')}<div className="text-[11px] text-[#62706b] num">{b.id} · {modeText(b)}</div></td>
+                <td className="py-2 pr-3">{b.items.map((x) => x.label).join(', ')}{coverText(b) && <div className="text-[11px] text-[#3c4a45]">{coverText(b)}</div>}<div className="text-[11px] text-[#62706b] num">{b.id} · {modeText(b)}</div></td>
                 <td className="py-2 text-right num whitespace-nowrap align-top">{b.total ? rupees(b.total) : '—'}</td>
               </tr>
             ))}</tbody>
@@ -96,6 +121,7 @@ export function BillSheet({ clinic, patient, bills, sig, logo, payQr, className 
         </tfoot>
       </table>
       {total > 0 && <div className="text-[12px] text-[#3c4a45] -mt-2">{inWords(due ? dueAmt : total)}{due && paidAmt > 0 ? ' due' : ''}</div>}
+      {one?.note && <div className="text-[12.5px] text-[#3c4a45]"><span className="text-[#62706b]">Note: </span>{one.note}</div>}
       <div className={`rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold ${due ? 'bg-[#fff4e5] text-[#9a4a00]' : 'bg-[#e8f6ef] text-[#0b6b45]'}`}>
         {due ? `Amount due: ${rupees(dueAmt)}` : one?.mode === 'Package' ? 'Covered by the prepaid package' : one ? `Paid${one.mode ? ` by ${one.mode}` : ''} · thank you` : 'Paid in full · thank you'}
       </div>
@@ -151,8 +177,8 @@ export async function sendBill(invs: Invoice | Invoice[]) {
 }
 
 /** Prints the bill; "Save as PDF" then offers e.g. "Receipt - Kamla Devi - 26 Dec 2026". */
-export function printBill(bills: { date: string; status: string; total: number }[], patientName: string) {
-  const dates = bills.map((b) => b.date).sort()
+export function printBill(bills: { date: string; status: string; total: number; period?: { from: string; to: string }; dates?: string[] }[], patientName: string) {
+  const dates = bills.flatMap((b) => (b.period ? [b.period.from, b.period.to] : b.dates?.length ? b.dates : [b.date])).sort()
   const when = !dates.length ? '' : dates[0] === dates[dates.length - 1] ? fileDate(dates[0]) : `${fileDate(dates[0]).replace(/ \d{4}$/, dates[0].slice(0, 4) === dates[dates.length - 1].slice(0, 4) ? '' : ' ' + dates[0].slice(0, 4))} to ${fileDate(dates[dates.length - 1])}`
   printSheet('.bill-sheet', [dueOf(bills) > 0 ? 'Bill' : 'Receipt', patientName, when].filter(Boolean).join(' - '))
 }

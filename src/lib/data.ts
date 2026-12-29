@@ -404,7 +404,15 @@ export const APPOINTMENTS: Appointment[] = slots.map(([off, time, pid, kind, sta
   token: off === 0 ? 'A-' + String(i + 1).padStart(2, '0') : undefined, room: ['Bay 1', 'Bay 2', 'Gym'][i % 3],
 }))
 
-export interface Invoice { id: string; patientId: string; date: string; items: { label: string; amount: number }[]; total: number; mode: 'Cash' | 'UPI' | 'Card' | 'Package'; status: 'paid' | 'due' }
+export interface BillItem { label: string; amount: number; /** a made bill: how many days or sessions, at what rate */ qty?: number; rate?: number }
+export interface Invoice {
+  id: string; patientId: string; date: string; items: BillItem[]; total: number; mode: 'Cash' | 'UPI' | 'Card' | 'Package'; status: 'paid' | 'due'
+  /** A bill made by hand for treatment given over a period (not from visits recorded in Sahaj) */
+  period?: { from: string; to: string }
+  /** ... or on these days */
+  dates?: string[]
+  note?: string
+}
 export const INVOICES: Invoice[] = [
   { id: 'INV-1041', patientId: 'farhan', date: TODAY, items: [{ label: 'Review consultation', amount: 400 }], total: 400, mode: 'UPI', status: 'paid' },
   { id: 'INV-1040', patientId: 'kavya', date: TODAY, items: [{ label: 'Session 11 of 20 (package)', amount: 0 }], total: 0, mode: 'Package', status: 'paid' },

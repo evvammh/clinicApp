@@ -144,6 +144,8 @@ interface State {
   book: (a: Omit<Appointment, 'id' | 'status'>) => void
   addPatient: (p: Pick<Patient, 'name' | 'age' | 'sex' | 'phone' | 'region' | 'condition'> & { consentAt?: string; referredBy?: string; dob?: string }) => string
   collectDue: (invId: string, mode: Invoice['mode']) => void
+  /** A bill made by hand (treatment over a period or on chosen dates); returns it */
+  addBill: (b: Omit<Invoice, 'id' | 'date'> & { date?: string }) => Invoice
 }
 
 function readStored(): Partial<Clinic> | null {
@@ -510,6 +512,17 @@ export const useApp = create<State>((set, get) => ({
     bump(get, set)
     get().toast(`${np.name} added`)
     return id
+  },
+  addBill: (b) => {
+    const s = get()
+    const inv: Invoice = { ...b, id: s.mode === 'app' ? invoiceId() : 'INV-' + (1042 + s.invoices.length - 4), date: b.date ?? TODAY }
+    if (s.blocked()) return inv
+    set({
+      invoices: [inv, ...s.invoices].sort((a, c) => c.date.localeCompare(a.date)),
+      patients: inv.status === 'due' && inv.total > 0 ? s.patients.map((p) => (p.id === inv.patientId ? { ...p, balance: (p.balance ?? 0) + inv.total } : p)) : s.patients,
+    })
+    bump(get, set)
+    return inv
   },
   collectDue: (invId, mode) => {
     if (get().blocked()) return

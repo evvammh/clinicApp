@@ -940,6 +940,47 @@ with sync_playwright() as p:
         pp.reload(); expect(pp.get_by_role('heading', name='Your receipt')).to_be_visible(timeout=15000)
         expect(pp.get_by_text('Paid in full · thank you')).to_be_visible()
         assert call(bp, 'POST', 'bill-link', {'invoiceIds': ['INV-T-M0', paid['id'] + 'x']})['status'] == 404
+        # A bill made by hand for treatment over a period (visits not recorded in Sahaj), from the patient's Bills
+        bp.keyboard.press('Escape'); expect(bp.get_by_role('dialog')).to_have_count(0)
+        bp.get_by_role('button', name='New bill').click()
+        nb = bp.get_by_role('dialog', name='New bill')
+        expect(nb.get_by_label('Patient')).to_have_value(pid)
+        start = TODAY - datetime.timedelta(days=9)
+        nb.get_by_label('From').fill(iso(start)); nb.get_by_label('To').fill(iso(TODAY))
+        expect(nb.get_by_label('Line 1: how many')).to_have_value('10')  # follows the days chosen
+        nb.get_by_label('Line 1: rate in rupees').fill('500')
+        nb.get_by_role('button', name='+ IFT').click()
+        nb.get_by_label('Line 2: how many').fill('6'); nb.get_by_label('Line 2: rate in rupees').fill('150')
+        nb.get_by_role('button', name='+ Discount').click(); nb.get_by_label('Line 3: rate in rupees').fill('400')
+        nb.get_by_role('button', name='Not paid yet').click()
+        nb.get_by_label('Note on the bill (optional)').fill('For insurance claim')
+        nb.get_by_role('button', name='Make bill · ₹5,500').click()
+        made = bp.get_by_role('dialog', name=re.compile('^Bill INV-'))
+        expect(made.get_by_text('Treatment period:')).to_be_visible()
+        expect(made.get_by_text('6 × ₹150')).to_be_visible()
+        expect(made.get_by_text('−₹400')).to_be_visible()
+        expect(made.get_by_text('Amount due: ₹5,500')).to_be_visible()
+        bp.evaluate("window.print = () => { window.__title = document.title }; 0")
+        made.get_by_role('button', name='Print').click(); bp.wait_for_function("!!window.__title")
+        assert bp.evaluate('window.__title').startswith('Bill - Kamla Devi - ') and ' to ' in bp.evaluate('window.__title'), bp.evaluate('window.__title')
+        bp.keyboard.press('Escape'); bp.wait_for_timeout(2000)
+        inv = [i for i in call(bp, 'GET', 'data')['body']['invoice'] if i.get('period')][0]
+        assert inv['period'] == {'from': iso(start), 'to': iso(TODAY)} and inv['status'] == 'due' and inv['total'] == 5500 and inv['note'] == 'For insurance claim', inv
+        assert [(x['qty'], x['rate'], x['amount']) for x in inv['items']] == [(10, 500, 5000), (6, 150, 900), (1, 400, -400)], inv['items']
+        ptok = call(bp, 'POST', 'bill-link', {'invoiceId': inv['id']})['body']['token']
+        pv = pp.evaluate("async t => (await fetch('/api/bill/' + t)).json()", ptok)
+        assert pv['bill']['period'] == inv['period'] and pv['bill']['note'] == 'For insurance claim', pv['bill']
+        # ... and on chosen dates, from the Billing page
+        bp.goto(BASE + '/#billing'); bp.get_by_role('button', name='New bill').click()
+        nb = bp.get_by_role('dialog', name='New bill')
+        nb.get_by_label('Patient').select_option(pid)
+        nb.get_by_role('button', name='Choose dates').click()
+        for dd in [TODAY.replace(day=1), TODAY]:
+            nb.get_by_role('button', name=f"{dd.day} {dd.strftime('%B %Y')}", exact=True).click()
+        n_days = len({TODAY.replace(day=1), TODAY})
+        expect(nb.get_by_label('Line 1: how many')).to_have_value(str(n_days))
+        nb.get_by_role('button', name=re.compile('^Make bill')).click()
+        expect(bp.get_by_role('dialog', name=re.compile('^Receipt INV-')).get_by_text('Treatment dates:')).to_be_visible()
         pc.close(); bc.close()
 
     @step('Admin console on a phone')

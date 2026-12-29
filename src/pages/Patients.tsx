@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, Pencil, FileText, MessageCircle, Phone, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarPlus, Check, ChevronRight, FileText, MessageCircle, Pencil, Phone, Plus, Search, Sparkles, TrendingDown, TrendingUp, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { JourneyChart } from '../components/Journey'
 import { PatientFiles } from '../components/PatientFiles'
@@ -19,6 +19,7 @@ import { ageShort } from '../lib/paeds'
 import { RxThumbs } from '../components/PaperRx'
 import { BillDialog } from '../components/Bill'
 import { EditPatientDialog } from '../components/Dialogs'
+import { CustomBillDialog } from '../components/CustomBill'
 
 type Filter = 'all' | 'package' | 'due' | 'new'
 
@@ -100,6 +101,7 @@ export function PatientProfile() {
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const [editing, setEditing] = useState(false)
+  const [making, setMaking] = useState(false)
   if (!p) return <Card><Empty icon={<Users size={22} />} title="No patients yet" sub="Add your first patient to start." action={<Button variant="primary" onClick={() => setNewPatient(true)}><UserPlus size={16} />New patient</Button>} /></Card>
   const physio = clinic.type === 'physio'
   const showClinical = physio && clinical
@@ -252,14 +254,15 @@ export function PatientProfile() {
 
       {tab === 'billing' && (
         <Card pad={false}>
-          {myInv.length === 0 && !p.pkg ? <Empty icon={<FileText size={22} />} title="No bills yet" /> : (
+          {(
             <>
-              {myInv.length > 1 && (
+              {(
                 <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-b border-line">
-                  <span className="text-[13px] text-ink-3">{picking ? 'Tick the visits to put on one bill' : `${myInv.length} bills`}</span>
+                  <span className="text-[13px] text-ink-3">{picking ? 'Tick the visits to put on one bill' : myInv.length ? `${myInv.length} bill${myInv.length > 1 ? 's' : ''}` : 'For treatment over several days, make one bill'}</span>
                   <div className="flex gap-2">
                     {!picking && myDue.length > 1 && <Button size="sm" variant="primary" onClick={() => setBillMany(myDue)}>Bill all unpaid ({myDue.length}) · {rupees(myDue.reduce((a, b) => a + b.total, 0))}</Button>}
-                    <Button size="sm" variant={picking ? 'ghost' : 'secondary'} onClick={() => { setPicking(!picking); setPicked([]) }}>{picking ? 'Cancel' : 'Select visits'}</Button>
+                    {myInv.length > 1 && <Button size="sm" variant={picking ? 'ghost' : 'secondary'} onClick={() => { setPicking(!picking); setPicked([]) }}>{picking ? 'Cancel' : 'Select visits'}</Button>}
+                    {!picking && <Button size="sm" variant="secondary" onClick={() => setMaking(true)}><Plus size={14} />New bill</Button>}
                   </div>
                 </div>
               )}
@@ -291,6 +294,7 @@ export function PatientProfile() {
       )}
 
       <EditPatientDialog p={p} open={editing} onClose={() => setEditing(false)} />
+      <CustomBillDialog open={making} patientId={p.id} onClose={() => setMaking(false)} onMade={(inv) => setBillOpen(inv)} />
       <BillDialog inv={billOpen} onClose={() => setBillOpen(null)} />
       <BillDialog invs={billMany} onClose={() => { setBillMany(null); setPicking(false); setPicked([]) }} />
       {tab === 'files' && <PatientFiles patientId={p.id} patientName={p.name} />}

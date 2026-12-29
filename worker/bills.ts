@@ -6,7 +6,7 @@ const token = () => b64url(crypto.getRandomValues(new Uint8Array(18)))
 
 async function invoiceRow(env: Env, clinicId: string, id: string) {
   const r = await env.DB.prepare(`SELECT data FROM records WHERE clinic_id = ? AND kind = 'invoice' AND id = ? AND deleted = 0`).bind(clinicId, id).first<{ data: string }>()
-  return r ? (JSON.parse(r.data) as { id: string; patientId: string; date: string; items: { label: string; amount: number }[]; total: number; mode: string; status: string }) : null
+  return r ? (JSON.parse(r.data) as { id: string; patientId: string; date: string; items: { label: string; amount: number; qty?: number; rate?: number }[]; total: number; mode: string; status: string; period?: { from: string; to: string }; dates?: string[]; note?: string }) : null
 }
 
 const MAX_BILLS = 60
@@ -47,7 +47,7 @@ export async function billView(env: Env, t: string) {
   const pd = p ? (JSON.parse(p.data) as { name?: string; age?: number; sex?: string; dob?: string }) : {}
   const [sig, qr] = await Promise.all(['signature', 'payqr'].map((k) => env.FILES.getWithMetadata(`${l.clinic_id}/_clinic_${k}`, 'stream').then((g) => { void g.value?.cancel(); return !!g.value })))
   const str = (k: string) => String(d[k] ?? '').slice(0, 200)
-  const out = bills.map((b) => ({ id: b.id, date: b.date, items: b.items, total: b.total, mode: b.mode, status: b.status }))
+  const out = bills.map((b) => ({ id: b.id, date: b.date, items: b.items, total: b.total, mode: b.mode, status: b.status, ...(b.period ? { period: b.period } : {}), ...(b.dates ? { dates: b.dates } : {}), ...(b.note ? { note: String(b.note).slice(0, 300) } : {}) }))
   return json({
     clinic: { type: c?.type ?? 'physio', name: c?.name ?? '', doctor: str('doctor'), quals: str('quals'), reg: str('reg'), address: str('address'), city: str('city'), phone: str('phone'), upi: str('upi'), signature: sig, payqr: qr },
     patient: { name: String(pd.name ?? '').slice(0, 120), age: pd.age ?? null, sex: pd.sex ?? '', dob: pd.dob ?? '' },

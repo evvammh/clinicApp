@@ -1,7 +1,8 @@
-import { ChevronRight, IndianRupee, Receipt } from 'lucide-react'
+import { ChevronRight, IndianRupee, Plus, Receipt } from 'lucide-react'
 import { useState } from 'react'
 import { Badge, Button, Card, Empty, Modal, Segmented } from '../components/ui'
 import { BillDialog } from '../components/Bill'
+import { CustomBillDialog } from '../components/CustomBill'
 import { TODAY, addDays, fmtDate, iso, rupees, today, type Invoice } from '../lib/data'
 import { useApp } from '../lib/store'
 
@@ -11,6 +12,7 @@ export function Billing() {
   const [collect, setCollect] = useState<Invoice | null>(null)
   const [mode, setMode] = useState<Invoice['mode']>('UPI')
   const [open, setOpen] = useState<Invoice | null>(null)
+  const [making, setMaking] = useState(false)
   const from = range === 'today' ? TODAY : range === 'week' ? iso(addDays(today, -6)) : '0000'
   const list = invoices.filter((i) => i.date >= from)
   const paid = list.filter((i) => i.status === 'paid')
@@ -24,7 +26,10 @@ export function Billing() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-[34px] sm:text-[42px] font-bold tracking-[-0.045em] leading-none pt-2">Billing</h1><p className="text-[13.5px] text-ink-3">Bills, payments and money still due</p></div>
-        <Segmented value={range} onChange={setRange} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: '7 days' }, { value: 'all', label: 'All' }]} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented value={range} onChange={setRange} options={[{ value: 'today', label: 'Today' }, { value: 'week', label: '7 days' }, { value: 'all', label: 'All' }]} />
+          <Button variant="primary" onClick={() => setMaking(true)}><Plus size={16} />New bill</Button>
+        </div>
       </div>
       <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)] gap-5 items-start">
         <div className="flex flex-col gap-5">
@@ -70,6 +75,7 @@ export function Billing() {
         </Card>
       </div>
       <BillDialog inv={open} onClose={() => setOpen(null)} />
+      <CustomBillDialog open={making} onClose={() => setMaking(false)} onMade={(inv) => { setRange('all'); setOpen(inv) }} />
       <Modal open={!!collect} onClose={() => setCollect(null)} title="Collect payment"
         footer={<><Button onClick={() => setCollect(null)}>Cancel</Button><Button variant="primary" onClick={() => { if (collect) collectDue(collect.id, mode); setCollect(null) }}><IndianRupee size={16} />Mark {collect ? rupees(collect.total) : ''} paid</Button></>}>
         {collect && <div className="flex flex-col gap-4"><p className="text-[14px]">{pat(collect.patientId)?.name} · {collect.items.map((x) => x.label).join(', ')} · {fmtDate(collect.date)}</p>
