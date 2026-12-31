@@ -16,11 +16,11 @@ import {
 import { useApp } from '../lib/store'
 import { withDr } from '../lib/util'
 
-interface ClinicRow { id: string; name: string; type: ClinicTypeKey; doctor: string; city: string; createdAt: string; owner: { id: string; email: string; mustChange: number; lastLogin: string | null } | null; lastActive: string | null; paid: number; plan: PlanSummary }
+interface ClinicRow { id: string; name: string; type: ClinicTypeKey; doctor: string; city: string; createdAt: string; owner: { id: string; email: string; mustChange: number; lastLogin: string | null; lastSeen?: string | null } | null; lastActive: string | null; paid: number; plan: PlanSummary }
 interface Overview { today: string; collectedThisMonth: number; clinics: ClinicRow[] }
 interface Detail {
   clinic: { id: string; name: string; type: ClinicTypeKey; doctor: string; city: string; phone: string; address: string; createdAt: string }
-  users: { id: string; email: string; name: string; role: string; active: number; mustChange: number; lastLogin: string | null }[]
+  users: { id: string; email: string; name: string; role: string; active: number; mustChange: number; lastLogin: string | null; lastSeen?: string | null }[]
   entries: PlanEntry[]; plan: PlanSummary; usage: Record<string, number>
 }
 type Filter = 'all' | 'trial' | 'paid' | 'due' | 'ended'
@@ -169,7 +169,7 @@ function ClinicDialog({ id, payee, onClose, onChanged }: { id: string; payee: Pa
             </div>
             <div className="rounded-[18px] border border-line p-4 text-[13px] text-ink-2 flex flex-col gap-1">
               <div className="font-semibold text-ink text-[14px]">{withDr(d.clinic.doctor)}</div>
-              <div>{owner?.email ?? 'No owner login'} · {owner?.mustChange ? 'not signed in yet' : `last sign-in ${ago(owner?.lastLogin ?? null)}`}</div>
+              <div>{owner?.email ?? 'No owner login'} · {owner?.mustChange ? 'not signed in yet' : `last sign-in ${ago(owner?.lastLogin ?? null)} · last opened ${ago(owner?.lastSeen ?? null)}`}</div>
               <div>{[d.clinic.city, d.clinic.phone].filter(Boolean).join(' · ') || '—'}</div>
               <div className="text-ink-3">{d.usage.patient ?? 0} own patients · {d.usage.session ?? 0} sessions · {d.users.length} login{d.users.length === 1 ? '' : 's'}</div>
             </div>

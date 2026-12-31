@@ -208,6 +208,14 @@ with sync_playwright() as p:
         expect(owner.get_by_role('dialog', name='New patient')).to_be_visible()
         owner.keyboard.press('Escape')
 
+    @step('Admin sees when the owner last had the app open')
+    def _():
+        c = next(c for c in call(admin, 'GET', 'admin/overview')['body']['clinics'] if c['name'] == 'Plan Clinic')
+        assert c['owner']['lastSeen'] and c['lastActive'], c  # opening the app above recorded it
+        assert call(owner, 'POST', 'seen')['status'] == 200
+        d = call(admin, 'GET', f"admin/clinics/{c['id']}")['body']
+        assert next(u for u in d['users'] if u['role'] == 'owner')['lastSeen'] == c['owner']['lastSeen'], d['users']  # once per 10 minutes
+
     @step('Bad input is refused by the server')
     def _():
         cid = next(c['id'] for c in call(admin, 'GET', 'admin/overview')['body']['clinics'] if c['name'] == 'Plan Clinic')

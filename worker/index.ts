@@ -112,6 +112,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     if (s.superadmin) return json({ user, clinic: null })
     return json({ user, clinic: clinic && { ...clinic, data: JSON.parse(clinic.data) }, whatsapp: !!(env.WA_TOKEN && env.WA_PHONE_ID), plan: await planFor(env, s.clinicId) })
   }
+  if (p === '/api/seen' && m === 'POST') { await markSeen(env, s); return json({ ok: true }) }
   if (p === '/api/password' && m === 'POST') return changePassword(req, env, s)
   if (s.mustChange) return json({ error: 'Please set a new password first.' }, 403)
 
@@ -143,6 +144,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     }
     const sent = await env.DB.prepare('SELECT appointment_id, status, sent_at FROM reminders WHERE clinic_id = ?').bind(s.clinicId).all<{ appointment_id: string; status: string; sent_at: string }>()
     await audit(env, s, 'read', 'all', null)
+    await markSeen(env, s)
     return json({ ...out, reminders: sent.results })
   }
 
@@ -412,6 +414,11 @@ async function changePassword(req: Request, env: Env, s: Session) {
     env.DB.prepare(`INSERT INTO audit_log (clinic_id, user_id, action) VALUES (?, ?, 'password_change')`).bind(s.clinicId, s.userId),
   ])
   return json({ ok: true })
+}
+
+/** Notes that this login has Sahaj open now; at most one write every 10 minutes */
+async function markSeen(env: Env, s: Session) {
+  await env.DB.prepare(`UPDATE users SET last_seen_at = datetime('now') WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at < datetime('now', '-10 minutes'))`).bind(s.userId).run()
 }
 
 async function currentSession(req: Request, env: Env): Promise<Session | null> {

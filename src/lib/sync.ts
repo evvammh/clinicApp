@@ -38,7 +38,13 @@ function saveClinicNow() {
   enqueue('clinic', 'clinic', { name: c.clinic.name || 'My clinic', data: { doctor: c.clinic.doctor, city: c.clinic.city, phone: c.clinic.phone, reg: c.clinic.reg, quals: c.clinic.quals, favs: c.clinic.favs, prices: c.clinic.prices, address: c.clinic.address, referrers: c.clinic.referrers, sheetLang: c.clinic.sheetLang, seeded: c.clinic.seeded, sigV: c.clinic.sigV, qrV: c.clinic.qrV, logoV: c.clinic.logoV, upi: c.clinic.upi, qrOnSheet: c.clinic.qrOnSheet, reminders: c.clinic.reminders, ai: c.ai, aiPlugins: c.aiPlugins, packages: c.packages, fee: c.fee } })
 }
 function onLeave() { if (clinicTimer) saveClinicNow() }
-function onHidden() { if (document.visibilityState === 'hidden') onLeave() }
+let hiddenAt = 0
+/** Leaving the screen saves; coming back after 10 minutes or more tells the server the app was opened */
+function onHidden() {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); onLeave(); return }
+  if (hiddenAt && Date.now() - hiddenAt >= 10 * 60e3 && navigator.onLine) void api('seen', { method: 'POST' }).catch(() => {})
+  hiddenAt = 0
+}
 
 function report() {
   const s = useApp.getState()

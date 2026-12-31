@@ -145,9 +145,9 @@ async function overview(env: Env) {
   const today = istDate()
   const [clinics, owners, entries, activity] = await env.DB.batch([
     env.DB.prepare(`SELECT c.id, c.name, c.type, c.data, c.created_at AS createdAt FROM clinics c WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.clinic_id = c.id AND u.superadmin = 1) ORDER BY c.created_at`),
-    env.DB.prepare(`SELECT clinic_id, id, email, name, must_change AS mustChange, last_login_at AS lastLogin FROM users WHERE role = 'owner' AND superadmin = 0`),
+    env.DB.prepare(`SELECT clinic_id, id, email, name, must_change AS mustChange, last_login_at AS lastLogin, last_seen_at AS lastSeen FROM users WHERE role = 'owner' AND superadmin = 0`),
     env.DB.prepare(`SELECT clinic_id, kind, period_to, amount_paise, paid_on, rowid AS rid FROM plan_entries WHERE voided = 0 ORDER BY rowid`),
-    env.DB.prepare(`SELECT clinic_id, MAX(at) AS last FROM audit_log GROUP BY clinic_id`),
+    env.DB.prepare(`SELECT clinic_id, MAX(at) AS last FROM (SELECT clinic_id, at FROM audit_log UNION ALL SELECT clinic_id, last_seen_at FROM users WHERE last_seen_at IS NOT NULL) GROUP BY clinic_id`),
   ])
   const owner = new Map((owners.results as any[]).map((o) => [o.clinic_id, o]))
   const last = new Map((activity.results as any[]).map((a) => [a.clinic_id, a.last]))
@@ -169,7 +169,7 @@ async function clinicDetail(env: Env, id: string) {
   const c = await env.DB.prepare('SELECT id, name, type, data, created_at AS createdAt FROM clinics WHERE id = ?').bind(id).first<{ id: string; name: string; type: string; data: string; createdAt: string }>()
   if (!c) return json({ error: 'Not found.' }, 404)
   const [users, entries, counts] = await env.DB.batch([
-    env.DB.prepare('SELECT id, email, name, role, active, must_change AS mustChange, last_login_at AS lastLogin FROM users WHERE clinic_id = ? ORDER BY created_at').bind(id),
+    env.DB.prepare('SELECT id, email, name, role, active, must_change AS mustChange, last_login_at AS lastLogin, last_seen_at AS lastSeen FROM users WHERE clinic_id = ? ORDER BY created_at').bind(id),
     env.DB.prepare('SELECT * FROM plan_entries WHERE clinic_id = ? ORDER BY rowid DESC').bind(id),
     env.DB.prepare(`SELECT kind, SUM(id NOT LIKE 'sample_%') AS own FROM records WHERE clinic_id = ? AND deleted = 0 GROUP BY kind`).bind(id),
   ])
