@@ -56,18 +56,18 @@ export function Billing() {
             )}
           </Card>
         </div>
-        <Card pad={false}>
+        <Card pad={false} className="min-w-0 overflow-hidden">
           {list.length === 0 ? <Empty icon={<Receipt size={22} />} title="No bills in this period" /> : (
             <div className="overflow-x-auto"><table className="w-full text-[14px]">
-              <thead><tr className="text-left text-[12px] text-ink-3 border-b border-line"><th className="font-semibold px-5 py-3">Bill</th><th className="font-semibold px-3 py-3">Patient</th><th className="font-semibold px-3 py-3 hidden sm:table-cell">For</th><th className="font-semibold px-3 py-3 text-right">Amount</th><th className="font-semibold px-5 py-3">Status</th><th className="w-10"><span className="sr-only">Open</span></th></tr></thead>
+              <thead><tr className="text-left text-[12px] text-ink-3 border-b border-line"><th className="font-semibold px-3 sm:px-5 py-3">Bill</th><th className="font-semibold px-3 py-3">Patient</th><th className="font-semibold px-3 py-3 hidden sm:table-cell">For</th><th className="font-semibold px-3 py-3 text-right">Amount</th><th className="font-semibold px-3 sm:px-5 py-3">Status</th><th className="w-10 hidden sm:table-cell"><span className="sr-only">Open</span></th></tr></thead>
               <tbody>{list.map((i) => (
                 <tr key={i.id} className="border-b border-line last:border-0 hover:bg-ink/[.025] cursor-pointer" onClick={() => setOpen(i)}>
-                  <td className="px-5 py-3 whitespace-nowrap"><button type="button" className="font-medium num hover:underline" onClick={(e) => { e.stopPropagation(); setOpen(i) }} aria-label={`Open bill ${i.id}: print or send`}>{i.id}</button><div className="text-[12px] text-ink-3">{fmtDate(i.date)}</div></td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap"><button type="button" className="font-medium num hover:underline" onClick={(e) => { e.stopPropagation(); setOpen(i) }} aria-label={`Open bill ${i.id}: print or send`}>{i.id}</button><div className="text-[12px] text-ink-3">{fmtDate(i.date)}</div></td>
                   <td className="px-3 py-3"><button type="button" className="font-medium hover:underline text-left" onClick={(e) => { e.stopPropagation(); go('patient', i.patientId) }}>{pat(i.patientId)?.name}</button></td>
                   <td className="px-3 py-3 hidden sm:table-cell text-ink-2 max-w-[260px] truncate">{i.items.map((x) => x.label).join(', ')}</td>
                   <td className="px-3 py-3 text-right num font-semibold whitespace-nowrap">{i.total ? rupees(i.total) : '—'}</td>
-                  <td className="px-5 py-3">{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone={i.mode === 'Package' ? 'accent' : 'good'}>{i.mode === 'Package' ? 'Package' : `Paid · ${i.mode}`}</Badge>}</td>
-                  <td className="pr-4 text-ink-4"><ChevronRight size={16} /></td>
+                  <td className="px-3 sm:px-5 py-3">{i.status === 'due' ? <Badge tone="warn">Due</Badge> : <Badge tone={i.mode === 'Package' ? 'accent' : 'good'}>{i.mode === 'Package' ? 'Package' : `Paid · ${i.mode}`}</Badge>}</td>
+                  <td className="pr-4 text-ink-4 hidden sm:table-cell"><ChevronRight size={16} /></td>
                 </tr>
               ))}</tbody>
             </table></div>

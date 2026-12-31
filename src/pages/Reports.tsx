@@ -120,7 +120,7 @@ function ReportsInner() {
       </div>
 
       <div className="grid xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-5 items-start">
-        <Card>
+        <Card className="overflow-hidden">
           <CardTitle sub={b.byMonth ? 'Money collected each month' : 'Money collected each day'}>Income</CardTitle>
           {r.collected === 0 ? <p className="text-[14px] text-ink-3 py-10 text-center">No payments in this period yet.</p> : (
             <div className="flex items-end gap-[3px] h-[190px] pt-6 relative" role="img" aria-label={`Income ${periodName}, highest ${rupees(maxDay)}`}>

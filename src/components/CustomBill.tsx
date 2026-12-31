@@ -117,12 +117,13 @@ export function CustomBillDialog({ open, onClose, patientId, onMade }: { open: b
           <datalist id="bill-items">{suggestions.map((x) => <option key={x} value={x} />)}</datalist>
           <div className="flex flex-col gap-2">
             {lines.map((l, i) => (
-              <div key={i} className="grid grid-cols-[1fr_64px_92px_auto] sm:grid-cols-[1fr_72px_100px_96px_auto] gap-2 items-center">
-                <Input list="bill-items" value={l.label} onChange={(e) => set(i, 'label', e.target.value)} aria-label={`Line ${i + 1}: what for`} placeholder="e.g. Physiotherapy session" />
+              <div key={i} className="grid grid-cols-[64px_10px_96px_1fr_32px] sm:grid-cols-[1fr_72px_100px_96px_32px] gap-x-2 gap-y-1.5 items-center rounded-[14px] border border-line p-2 sm:p-0 sm:border-0 sm:rounded-none">
+                <div className="col-span-4 sm:col-span-1"><Input list="bill-items" value={l.label} onChange={(e) => set(i, 'label', e.target.value)} aria-label={`Line ${i + 1}: what for`} placeholder="e.g. Physiotherapy session" /></div>
+                <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} disabled={lines.length === 1} aria-label={`Remove line ${i + 1}`} className="sm:order-last w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-ink/[.06] disabled:opacity-30"><X size={15} /></button>
                 <Input inputMode="numeric" value={l.qty} onChange={(e) => { set(i, 'qty', e.target.value.replace(/\D/g, '').slice(0, 4)); if (i === 0) setQtyTouched(true) }} aria-label={`Line ${i + 1}: how many`} />
+                <span className="sm:hidden text-center text-ink-3 text-[13px]" aria-hidden>×</span>
                 <Input inputMode="decimal" value={l.rate} onChange={(e) => set(i, 'rate', e.target.value.replace(/[^\d.]/g, '').slice(0, 8))} aria-label={`Line ${i + 1}: rate in rupees`} />
-                <span className="hidden sm:block text-right num font-semibold text-[14px]">{amount(l) < 0 ? `−${rupees(-amount(l))}` : rupees(amount(l))}</span>
-                <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} disabled={lines.length === 1} aria-label={`Remove line ${i + 1}`} className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-ink/[.06] disabled:opacity-30"><X size={15} /></button>
+                <span className="text-right num font-semibold text-[14px]">{amount(l) < 0 ? `−${rupees(-amount(l))}` : rupees(amount(l))}</span>
               </div>
             ))}
           </div>

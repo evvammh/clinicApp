@@ -173,7 +173,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
           <motion.div className="absolute inset-0 bg-[rgb(5_10_9/.45)] backdrop-blur-[3px]" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
           <motion.div ref={ref} role="dialog" aria-modal="true" aria-label={title}
             initial={{ opacity: 0, y: 40, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.98 }} transition={soft}
-            className={clsx('relative bg-surface w-full rounded-t-[28px] sm:rounded-[28px] shadow-pop max-h-[92vh] flex flex-col border border-line', wide ? 'sm:max-w-[760px]' : 'sm:max-w-[500px]')}>
+            className={clsx('relative bg-surface w-full min-w-0 rounded-t-[28px] sm:rounded-[28px] shadow-pop max-h-[92vh] flex flex-col border border-line', wide ? 'sm:max-w-[760px]' : 'sm:max-w-[500px]')}>
             <div className="flex items-center justify-between px-6 h-16 flex-none">
               <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
               <button type="button" data-close aria-label="Close" onClick={onClose} className="w-10 h-10 rounded-full hover:bg-ink/[.06] flex items-center justify-center text-ink-3"><X size={18} /></button>
