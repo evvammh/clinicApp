@@ -1,3 +1,4 @@
+import { JoinPage } from './pages/JoinPage'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { Logo } from './components/Art'
@@ -19,7 +20,8 @@ const planToken = query.get('plan')
 const snapToken = query.get('snap')
 const rxToken = query.get('rx')
 const billToken = query.get('bill')
-const publicPage = !!(planToken || snapToken || rxToken || billToken)
+const joinToken = query.get('join')
+const publicPage = !!(planToken || snapToken || rxToken || billToken || joinToken)
 import { Onboarding } from './pages/Onboarding'
 import { PatientProfile, Patients } from './pages/Patients'
 import { Session } from './pages/Session'
@@ -50,6 +52,7 @@ export default function App() {
   if (snapToken) return <SnapPage token={snapToken} />
   if (rxToken) return <RxView token={rxToken} />
   if (billToken) return <BillPage token={billToken} />
+  if (joinToken) return <JoinPage token={joinToken} />
   if (location.search.includes('figures')) return <FigureSheet />
   if (mode === 'loading') return <Splash />
   if (mode === 'offline') return <Offline />

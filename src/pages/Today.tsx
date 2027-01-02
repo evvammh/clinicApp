@@ -1,5 +1,6 @@
+import { CheckinButton } from '../components/Checkin'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, Check, Timer, CalendarPlus, ChevronRight, Clock, Package, Play, UserCheck, UserPlus, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check, Timer, CalendarPlus, ChevronRight, Clock, Package, Play, QrCode, UserCheck, UserPlus, Wallet } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { AnimatedNumber, Avatar, Badge, Button, Card, CardTitle, Chip, Empty, Modal, Ring, Sparkline, soft } from '../components/ui'
@@ -49,7 +50,8 @@ export function Today() {
           <h1 className="text-[34px] sm:text-[44px] font-bold tracking-[-0.045em] leading-[1.02] mt-1">{greeting()}, <span className="grad-text">{staffName ?? `Dr. ${firstName}`}</span></h1>
           <p className="text-[15px] text-ink-3 mt-2">{inSessionAll.length ? `${inSessionAll.length} in ${physio ? 'session' : 'visit'}, ` : ''}{waiting.length ? `${waiting.length} waiting in the lobby` : inSessionAll.length ? 'nobody waiting' : 'Nobody waiting right now'}{upcoming[0] ? ` · next booking ${upcoming[0].time}` : ''}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {mode === 'app' && <CheckinButton />}
           <Button onClick={() => setNewPatient(true)}><UserPlus size={17} />New patient</Button>
           <Button variant="primary" onClick={() => setBook({})}><CalendarPlus size={17} />Book</Button>
         </div>
@@ -301,7 +303,7 @@ function QueueRow({ a, highlight, onStart, onArrive, onOpen }: { a: Appointment;
         <Avatar name={p.name} size={42} tone={a.status === 'done' ? 'grey' : 'accent'} />
         <span className="min-w-0">
           <span className="block text-[14.5px] font-semibold truncate">{p.name} <span className="font-normal text-ink-3">{ageShort(p)} {p.sex}</span></span>
-          <span className="block text-[12.5px] text-ink-3 truncate">{reasonFor(p, clinic.type)}{physio && p.pkg ? ` · ${a.status === 'done' ? p.pkg.used : p.pkg.used + 1} of ${p.pkg.total}` : ''}</span>
+          <span className="block text-[12.5px] text-ink-3 truncate">{a.self && a.status === 'arrived' && <span className="inline-flex items-center gap-1 mr-1.5 px-1.5 rounded-full bg-accent/[.12] text-accent-ink font-semibold text-[11px] align-[1px]"><QrCode size={10} />Checked in by QR</span>}{a.note ? `“${a.note}”` : reasonFor(p, clinic.type)}{physio && p.pkg ? ` · ${a.status === 'done' ? p.pkg.used : p.pkg.used + 1} of ${p.pkg.total}` : ''}</span>
         </span>
       </button>
       {a.status === 'in-session' && a.startedAt

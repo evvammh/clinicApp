@@ -15,6 +15,9 @@ let running = false
 let storeKey = ''
 let unsub: (() => void) | null = null
 let retry: ReturnType<typeof setTimeout> | null = null
+let quiet = false // set while adding records that came from the server, so they are not sent back
+let joinTimer: ReturnType<typeof setInterval> | null = null
+let joinSince = ''
 
 function persist() {
   try { localStorage.setItem(storeKey, JSON.stringify(queue)) } catch { /* storage full or blocked: still in memory */ }
@@ -43,6 +46,7 @@ let hiddenAt = 0
 function onHidden() {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); onLeave(); return }
   if (hiddenAt && Date.now() - hiddenAt >= 10 * 60e3 && navigator.onLine) void api('seen', { method: 'POST' }).catch(() => {})
+  if (hiddenAt) void pullJoins()
   hiddenAt = 0
 }
 
@@ -125,7 +129,7 @@ export function startSync(userId: string) {
 
   let prev = useApp.getState()
   unsub = useApp.subscribe((s) => {
-    if (s.mode !== 'app') { prev = s; return }
+    if (s.mode !== 'app' || quiet) { prev = s; return }
     if (s.patients !== prev.patients) diffPatients(prev.patients, s.patients)
     if (s.appointments !== prev.appointments) diff<Appointment>(prev.appointments, s.appointments, 'appointment')
     if (s.invoices !== prev.invoices) diff<Invoice>(prev.invoices, s.invoices, 'invoice')
@@ -144,9 +148,41 @@ export function startSync(userId: string) {
   window.addEventListener('offline', report)
   report()
   void flush()
+  // Patients who check in by QR: look every 15 seconds while the app is on screen
+  const d = new Date(Date.now() - 5 * 60_000).toISOString()
+  joinSince = d.slice(0, 10) + ' ' + d.slice(11, 19)
+  joinTimer = setInterval(() => { if (document.visibilityState === 'visible') void pullJoins() }, 15_000)
+}
+
+/** Adds patients and visits saved by QR check-ins since the last look, and says who arrived */
+export async function pullJoins() {
+  if (!navigator.onLine || useApp.getState().mode !== 'app') return
+  let r: { now: string; patient: Patient[]; appointment: Appointment[] }
+  try { r = await api(`joins?since=${encodeURIComponent(joinSince)}`) } catch { return }
+  joinSince = r.now
+  if (!r.patient.length && !r.appointment.length) return
+  const s = useApp.getState()
+  const have = new Set(s.patients.map((p) => p.id))
+  const added = r.patient.filter((p) => !have.has(p.id)).map((p) => ({ ...p, sessions: [], current: p.current ?? [], tags: p.tags ?? [], balance: p.balance ?? 0 }))
+  const byId = new Map(s.appointments.map((a) => [a.id, a]))
+  const arrived: Appointment[] = []
+  for (const a of r.appointment) {
+    const old = byId.get(a.id)
+    if (old && (old.status !== 'booked' || a.status !== 'arrived')) continue // changed here since: keep this device's copy
+    if (!old || old.status !== a.status) arrived.push(a)
+    byId.set(a.id, a)
+  }
+  if (!added.length && !arrived.length) return
+  quiet = true
+  try {
+    useApp.setState({ patients: added.length ? [...s.patients, ...added].sort((a, b) => a.name.localeCompare(b.name)) : s.patients, appointments: [...byId.values()] })
+  } finally { quiet = false }
+  const names = new Map([...s.patients, ...added].map((p) => [p.id, p.name]))
+  for (const a of arrived) if (a.status === 'arrived') s.toast(`${names.get(a.patientId) ?? 'A patient'} checked in · token ${a.token ?? ''}`.trim())
 }
 
 export function stopSync(clear = false) {
+  if (joinTimer) { clearInterval(joinTimer); joinTimer = null }
   unsub?.(); unsub = null
   if (clinicTimer) { if (clear) { clearTimeout(clinicTimer); clinicTimer = null } else saveClinicNow() }
   window.removeEventListener('pagehide', onLeave)

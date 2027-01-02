@@ -475,6 +475,57 @@ def main():
             expect(phone.get_by_text('1 done today')).to_be_visible()
             phone.screenshot(path=str(SHOTS / 'patient_link.png'), full_page=True)
 
+        with step('Patients check in by QR: a new patient and a booked one appear on Today', pg):
+            H = {'X-Sahaj': '1', 'Content-Type': 'application/json'}
+            asha = next(x for x in pg.request.get(BASE + '/api/data').json()['patient'] if x['name'] == 'Asha Rao')
+            assert pg.request.put(BASE + '/api/records/appointment/a_qr_booked', headers=H, data=json.dumps({'data': {'id': 'a_qr_booked', 'patientId': asha['id'], 'date': iso(TODAY), 'time': '23:30', 'mins': 30, 'kind': 'Session', 'status': 'booked', 'token': 'A-50'}})).ok
+            pg.evaluate("location.hash='settings'"); pg.reload(); pg.wait_for_timeout(2500)
+            pg.get_by_role('button', name='QR check-in').click()
+            card = pg.locator('#set-checkin').locator('..')
+            card.get_by_role('button', name='Turn on').click()
+            expect(card.get_by_role('img', name='Check-in QR code')).to_be_visible()
+            jt = pg.request.get(BASE + '/api/join-link').json()['token']; assert jt
+            pg.evaluate("location.hash='today'"); pg.wait_for_timeout(1500)
+            expect(pg.get_by_role('button', name='Check-in QR')).to_be_visible()
+            ph = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True).new_page(); watch(ph, 'check-in')
+            ph.goto(f'{BASE}/?join={jt}')
+            expect(ph.get_by_role('heading', name='Welcome')).to_be_visible()
+            ph.get_by_label('Mobile number').fill('98111 22334'); ph.get_by_label('Full name').fill('Neeraj Kumar'); ph.get_by_label('Age (years)').fill('41')
+            ph.get_by_role('radio', name='Male', exact=True).click(); ph.get_by_role('radio', name='Shoulder').click()
+            ph.get_by_label(re.compile('Tell us a little')).fill('Cannot lift my arm')
+            btn = ph.get_by_role('button', name='Check in', exact=True); expect(btn).to_be_disabled()
+            ph.get_by_role('checkbox').check(); btn.click()
+            expect(ph.get_by_role('heading', name='You are checked in')).to_be_visible()
+            new_tok = ph.locator('.num').filter(has_text=re.compile(r'^A-\d+$')).inner_text()
+            ph.get_by_role('button', name='Check in someone else').click()
+            ph.get_by_label('Mobile number').fill(asha['phone']); ph.get_by_label('Full name').fill('asha'); ph.get_by_label('Age (years)').fill(str(asha['age']))
+            ph.get_by_role('radio', name='Female', exact=True).click(); ph.get_by_role('checkbox').check(); ph.get_by_role('button', name='Check in', exact=True).click()
+            expect(ph.get_by_text('A-50', exact=True)).to_be_visible()  # her booking, not a second visit
+            # The doctor's Today shows them within a few seconds, without reloading
+            expect(pg.get_by_text(f'Neeraj Kumar checked in · token {new_tok}')).to_be_visible(timeout=25000)
+            expect(pg.get_by_text('Checked in by QR').first).to_be_visible()
+            d = pg.request.get(BASE + '/api/data').json()
+            nk = [x for x in d['patient'] if x['name'] == 'Neeraj Kumar']
+            assert len(nk) == 1 and nk[0]['phone'] == '+91 98111 22334' and nk[0]['region'] == 'Shoulder' and nk[0]['condition'] == 'Cannot lift my arm' and nk[0]['consentAt'], nk
+            na = [a for a in d['appointment'] if a['patientId'] == nk[0]['id']]
+            assert len(na) == 1 and na[0]['status'] == 'arrived' and na[0]['self'] and na[0]['token'] == new_tok and na[0]['date'] == iso(TODAY), na
+            aa = [a for a in d['appointment'] if a['patientId'] == asha['id'] and a['date'] == iso(TODAY)]
+            assert [(a['id'], a['status']) for a in aa if a['status'] != 'done'] == [('a_qr_booked', 'arrived')], aa
+            assert len([x for x in d['patient'] if x['name'] == 'Asha Rao']) == 1
+            # Bad input, and misuse from one phone
+            bad = ph.evaluate("async ([t, b]) => { const r = await fetch('/api/join/' + t, { method: 'POST', headers: { 'X-Sahaj': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return [r.status, (await r.json()).error] }",
+                              [jt, {'phone': '12345', 'name': 'X Y', 'sex': 'M', 'age': 30, 'consent': True}])
+            assert bad == [400, 'Please type a 10-digit mobile number.'], bad
+            again = {'phone': asha['phone'], 'name': 'Asha', 'sex': 'F', 'age': asha['age'], 'consent': True}
+            codes = [ph.evaluate("async ([t, b]) => (await fetch('/api/join/' + t, { method: 'POST', headers: { 'X-Sahaj': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status", [jt, again]) for _ in range(5)]
+            assert codes == [200, 200, 200, 200, 429], codes
+            # Turning it off stops the code
+            pg.evaluate("location.hash='settings'"); pg.wait_for_timeout(1500)
+            pg.get_by_role('button', name='QR check-in').click(); card.get_by_role('button', name='Turn off').click()
+            expect(card.get_by_role('button', name='Turn on')).to_be_visible()
+            ph.reload(); expect(ph.get_by_text('This check-in code is no longer in use. Please tell the front desk.')).to_be_visible()
+            ph.context.close()
+
         with step('Offline: changes wait on the device and save when back online', pg):
             pg.evaluate("location.hash='today'"); pg.wait_for_timeout(800)
             ctx.set_offline(True)
@@ -523,7 +574,7 @@ def main():
             pg.get_by_role('dialog').get_by_role('button', name=re.compile('^Remove ')).click()
             wait_saved(pg)
             names = [x['name'] for x in pg.request.get(BASE + '/api/data').json()['patient']]
-            assert sorted(names) == ['Asha Rao', 'Offline Test'], names
+            assert sorted(names) == ['Asha Rao', 'Neeraj Kumar', 'Offline Test'], names
 
         # ---------- front desk ----------
         dctx = browser.new_context(viewport={'width': 1440, 'height': 900})

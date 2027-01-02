@@ -11,6 +11,7 @@
 // - Writes need the X-Sahaj header and a same-origin Origin (CSRF guard).
 // - Login is throttled per email: 8 failures in 15 minutes locks for 15 minutes.
 
+import { endJoinLink, getJoinLink, joinInfo, joinSubmit, joinsSince, newJoinLink } from './join'
 import { b64url, hashPassword, sha256, tempPassword, verifyPassword, DUMMY_HASH } from './crypto'
 import { deleteFile, labelFile, readFile, uploadFile } from './files'
 import { reminderStatus, runReminders } from './reminders'
@@ -83,11 +84,15 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const sn = p.match(/^\/api\/s\/([A-Za-z0-9_-]{20,40})$/)
   if (sn && m === 'GET') return snapInfo(env, sn[1])
   if (sn && m === 'PUT') return snapUpload(req, env, sn[1])
+  // Public: a patient checking in by scanning the clinic's QR code
+  const jn = p.match(/^\/api\/join\/([A-Za-z0-9_-]{16,40})$/)
+  if (jn && m === 'GET') return joinInfo(env, jn[1])
+  if (jn && m === 'POST') return joinSubmit(req, env, jn[1])
   // Public: the clinic's logo on pages patients open from a link (exercise plan, prescription, bill)
   const lg = p.match(/^\/api\/public\/logo\/([A-Za-z0-9_-]{16,60})$/)
   if (lg && m === 'GET') {
     const t = lg[1]
-    const row = await env.DB.prepare(`SELECT clinic_id FROM shares WHERE token = ?1 UNION ALL SELECT clinic_id FROM rx_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM bill_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM snaps WHERE token = ?1 LIMIT 1`).bind(t).first<{ clinic_id: string }>()
+    const row = await env.DB.prepare(`SELECT clinic_id FROM shares WHERE token = ?1 UNION ALL SELECT clinic_id FROM rx_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM bill_links WHERE token = ?1 UNION ALL SELECT clinic_id FROM snaps WHERE token = ?1 UNION ALL SELECT clinic_id FROM join_links WHERE token = ?1 LIMIT 1`).bind(t).first<{ clinic_id: string }>()
     const got = row ? await env.FILES.getWithMetadata<{ type: string }>(`${row.clinic_id}/_clinic_logo`, 'arrayBuffer') : null
     if (!got?.value) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, max-age=300' } })
     return new Response(got.value, { headers: { 'Content-Type': got.metadata?.type ?? 'image/png', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } })
@@ -133,6 +138,14 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if (m !== 'GET' && (p.startsWith('/api/records/') || p.startsWith('/api/files') || p === '/api/share')) {
     const plan = await planFor(env, s.clinicId)
     if (plan.state === 'readonly') return json({ error: 'Your Sahaj plan has ended, so the app is read-only. Renew to keep adding patients and sessions.', plan }, 402)
+  }
+
+  if (p === '/api/joins' && m === 'GET') return joinsSince(env, s, url.searchParams.get('since'))
+  if (p === '/api/join-link') {
+    if (m === 'GET') return getJoinLink(env, s)
+    if (!owner) return json({ error: 'Only the clinic owner can change this.' }, 403)
+    if (m === 'POST') return newJoinLink(env, s)
+    if (m === 'DELETE') return endJoinLink(env, s)
   }
 
   if (p === '/api/data' && m === 'GET') {
