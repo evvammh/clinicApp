@@ -36,7 +36,7 @@ function PrintCard({ token }: { token: string }) {
   const clinic = useApp((s) => s.clinic)
   const logo = useClinicImage('logo')
   return (
-    <div id="checkin-card" className="print-area bg-white text-[#0d1f1a] w-[420px] mx-auto rounded-[20px] p-8 text-center" style={{ fontFamily: 'inherit' }}>
+    <div id="checkin-card" className="print-area bg-white text-[#0d1f1a] w-full max-w-[420px] mx-auto rounded-[20px] px-5 py-7 sm:p-8 text-center" style={{ fontFamily: 'inherit' }}>
       <div className="flex items-center justify-center gap-3"><SheetLogo src={logo} size={46} /><div className="text-left"><div className="font-bold text-[18px] leading-tight">{clinic.name}</div>{clinic.doctor && <div className="text-[12.5px] text-[#62706b]">{clinic.doctor}</div>}</div></div>
       <div className="mt-6 text-[30px] font-bold tracking-[-0.02em] leading-tight">Scan to check in</div>
       <div className="text-[20px] font-semibold text-[#3d4a45] mt-1">चेक-इन के लिए स्कैन करें</div>

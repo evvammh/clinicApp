@@ -120,7 +120,7 @@ interface State {
   toggleAi: () => void
   toggleOffline: () => void
   setLang: (l: 'en' | 'hi') => void
-  toast: (text: string, tone?: Toast['tone']) => void
+  toast: (text: string, tone?: Toast['tone'], ms?: number) => void
   dismissToast: (id: number) => void
   setPalette: (o: boolean) => void
   setBook: (o: State['bookOpen']) => void
@@ -355,10 +355,10 @@ export const useApp = create<State>((set, get) => ({
     else set({ offline: !s.offline })
   },
   setLang: (l) => set({ lang: l }),
-  toast: (text, tone = 'good') => {
+  toast: (text, tone = 'good', ms = 3600) => {
     const id = toastId++
     set({ toasts: [...get().toasts, { id, text, tone }] })
-    setTimeout(() => get().dismissToast(id), 3600)
+    setTimeout(() => get().dismissToast(id), ms)
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   setPalette: (o) => set({ paletteOpen: o }),

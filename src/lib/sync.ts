@@ -178,7 +178,7 @@ export async function pullJoins() {
     useApp.setState({ patients: added.length ? [...s.patients, ...added].sort((a, b) => a.name.localeCompare(b.name)) : s.patients, appointments: [...byId.values()] })
   } finally { quiet = false }
   const names = new Map([...s.patients, ...added].map((p) => [p.id, p.name]))
-  for (const a of arrived) if (a.status === 'arrived') s.toast(`${names.get(a.patientId) ?? 'A patient'} checked in · token ${a.token ?? ''}`.trim())
+  for (const a of arrived) if (a.status === 'arrived') s.toast(`${names.get(a.patientId) ?? 'A patient'} checked in · token ${a.token ?? ''}`.trim(), 'good', 9000)
 }
 
 export function stopSync(clear = false) {
